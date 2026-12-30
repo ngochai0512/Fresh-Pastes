@@ -13,45 +13,40 @@ No clipboard content is stored, logged, sent anywhere, or kept as history.
 
 ## What is here
 
-- `Package.swift`, `Sources/PlainPaste/` — the entire app in Swift: SwiftUI views plus the
-  AppKit shell (menu-bar item, `AppDelegate`, window management and the off-screen
-  screenshot path), the pasteboard cleaning engine, preferences and shared constants.
-- `scripts/package_app.sh` — builds the double-clickable `PlainPaste.app` bundle around the
-  release binary (ad-hoc signed).
+- `Package.swift` — the SwiftPM manifest, one executable target: `FreshPastes`.
+- `FreshPastes/` — the entire app in Swift: SwiftUI views plus the AppKit shell (menu-bar
+  item, `AppDelegate`, window management and the off-screen screenshot path), the pasteboard
+  cleaning engine, preferences and shared constants.
 
-This is a pure Swift package. There is no Xcode project, no third-party code, and no Rust
-or other language shims.
+This is a pure Swift package. There is no Xcode project, no build script, no third-party
+code, and no Rust or other language shims.
 
 ## Build and run
 
 Requires Xcode command-line tools with Swift 5.9+ (built and tested with Swift 6.4.4 on the
-macOS 26/27 SDK). Minimum deployment target is macOS 13.0.
+macOS 26/27 SDK). Minimum deployment target is macOS 13.0. You can also open `Package.swift`
+directly in Xcode.
 
 ```sh
-# Direct SwiftPM build
 swift build
-swift run PlainPaste
-
-# Build PlainPaste.app
-./scripts/package_app.sh
+swift run FreshPastes
 ```
 
 Screenshot mode (never activates the app or takes key focus):
 
 ```sh
-./.build/debug/PlainPaste --screenshot /tmp/fresh-pastes.png
-# optional screen: welcome (default), preferences, about, guide, cleaners
-./.build/debug/PlainPaste --screen guide --screenshot /tmp/fresh-pastes-guide.png
+./.build/debug/FreshPastes --screenshot /tmp/fresh-pastes.png
+# optional screen: preferences (default), guide, cleaners
+./.build/debug/FreshPastes --screen guide --screenshot /tmp/fresh-pastes-guide.png
 ```
 
 Normal launch is menu-bar-only: the status item appears and no window opens until you
-choose one from the menu. For development, `--show-window` opens the Welcome tab and
-`--guide` opens the Guide. Menu-bar commands:
+choose one from the menu. For development, `--show-window` opens the Preferences window
+and `--guide` opens the Guide. Menu-bar commands:
 
 - **Clear formatting from clipboard** — clean the clipboard immediately.
 - **Automatically clear formatting** — gate the half-second clipboard poll (on by default).
-- **Preferences...** (⌘,), **More... → Guide… / Cleaners… / About Fresh Pastes**,
-  **Quit** (⌘Q).
+- **Preferences...** (⌘,), **More... → Guide… / Cleaners…**, **Quit** (⌘Q).
 
 ## How cleaning works
 
@@ -77,18 +72,12 @@ already persisted in `enabledCleaners`.
 
 ## Preferences
 
-- **Start at login** (unchecked on a fresh domain) — uses `SMAppService.mainApp` only when
-  running inside a real `.app` bundle; during development the preference is still saved.
-- **Hide welcome window at startup** (unchecked on a fresh domain) — stores
-  `hideWindowAtStartup`.
 - **Show icon in dock** (default off) — switches between accessory (menu-bar only) and
   regular activation policy immediately; the toggle is disabled for 0.8 s after a change
   so rapid clicks cannot stack activation transitions.
 - **Manage cleaners…** — opens the Cleaners window (also reachable from the status menu).
 
-Registered defaults are `autoClearEnabled=1`, `firstLaunch=1`, `hideWindowOnStartup=0`,
-`isDocked=0`, `showDockIcon=0`. `startAtLogin` and `hideWindowAtStartup` are not registered
-defaults and read false on a fresh domain.
+Registered defaults are `autoClearEnabled=1` and `showDockIcon=0`.
 
 ## Project docs
 
