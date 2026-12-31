@@ -1,14 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Creates and owns the app's windows: main (Preferences), Guide and Cleaners.
-/// Also drives the off-screen `--screenshot` capture path.
+/// Creates and owns the app's windows: the main window (General and Cleaners)
+/// and the Guide. Also drives the off-screen `--screenshot` capture path.
 final class WindowManager: NSObject, NSWindowDelegate {
     private let model: AppModel
 
     private var mainWindow: NSWindow?
     private var guideWindow: NSWindow?
-    private var cleanersWindow: NSWindow?
 
     private var screenshotTimer: Timer?
 
@@ -22,7 +21,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     func showMain(activate: Bool, orderFrontRegardless: Bool = false) {
         if mainWindow == nil {
             let window = makeWindow(
-                title: "Preferences",
+                title: AppInfo.name,
                 size: Mechanics.mainWindowSize,
                 rootView: MainWindowView(model: model)
             )
@@ -54,21 +53,6 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private func openPreferencesFromGuide() {
         guideWindow?.orderOut(nil)
         showMain(activate: true)
-    }
-
-    // MARK: Cleaners window
-
-    func showCleaners(activate: Bool, orderFrontRegardless: Bool = false) {
-        if cleanersWindow == nil {
-            let window = makeWindow(
-                title: "Cleaners",
-                size: Mechanics.cleanersWindowSize,
-                rootView: CleanersView(model: model)
-            )
-            cleanersWindow = window
-        }
-        guard let window = cleanersWindow else { return }
-        present(window, activate: activate, orderFrontRegardless: orderFrontRegardless)
     }
 
     // MARK: Window helpers
@@ -112,7 +96,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     func debugGeometry(label: String = "window") {
         guard ProcessInfo.processInfo.environment["FRESHPASTES_DEBUG_WINDOWS"] == "1" else { return }
         let entries: [(String, NSWindow?)] = [
-            ("main", mainWindow), ("guide", guideWindow), ("cleaners", cleanersWindow)
+            ("main", mainWindow), ("guide", guideWindow)
         ]
         for (name, window) in entries {
             guard let window else { continue }
@@ -141,10 +125,6 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     func captureGuideWindow(afterFrames frames: Int, to url: URL, completion: @escaping (Bool, String?) -> Void) {
         capture(window: guideWindow, afterFrames: frames, to: url, completion: completion)
-    }
-
-    func captureCleanersWindow(afterFrames frames: Int, to url: URL, completion: @escaping (Bool, String?) -> Void) {
-        capture(window: cleanersWindow, afterFrames: frames, to: url, completion: completion)
     }
 
     private func capture(window targetWindow: NSWindow?, afterFrames frames: Int, to url: URL, completion: @escaping (Bool, String?) -> Void) {

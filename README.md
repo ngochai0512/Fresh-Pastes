@@ -5,9 +5,9 @@ general pasteboard and turns copied rich text (RTF, RTFD, HTML) into clean UTF-8
 so pasting keeps only the words. Plain text is never altered, and clipboards containing
 TIFF/image data are left alone.
 
-The interface is built entirely from standard SwiftUI controls — `NavigationSplitView`,
-`List`, `Form`, `Toggle`, `Button`, `Label`, `Divider` and SF Symbols — so it follows the
-system look and accessibility behavior without custom-drawn widgets.
+The interface is built entirely from standard SwiftUI controls — `NavigationStack`,
+`List`, `Toggle`, `Button`, `Label`, `Divider` and SF Symbols — so it follows the system
+look and accessibility behavior without custom-drawn widgets.
 
 No clipboard content is stored, logged, sent anywhere, or kept as history.
 
@@ -36,17 +36,17 @@ Screenshot mode (never activates the app or takes key focus):
 
 ```sh
 ./.build/debug/FreshPastes --screenshot /tmp/fresh-pastes.png
-# optional screen: preferences (default), guide, cleaners
+# optional screen: preferences (default) or guide
 ./.build/debug/FreshPastes --screen guide --screenshot /tmp/fresh-pastes-guide.png
 ```
 
 Normal launch is menu-bar-only: the status item appears and no window opens until you
-choose one from the menu. For development, `--show-window` opens the Preferences window
-and `--guide` opens the Guide. Menu-bar commands:
+choose one from the menu. For development, `--show-window` opens the main window
+(General and Cleaners) and `--guide` opens the Guide. Menu-bar commands:
 
 - **Clear formatting from clipboard** — clean the clipboard immediately.
 - **Automatically clear formatting** — gate the half-second clipboard poll (on by default).
-- **Preferences...** (⌘,), **More... → Guide… / Cleaners…**, **Quit** (⌘Q).
+- **Preferences...** (⌘,), **Guide…**, **Quit** (⌘Q).
 
 ## How cleaning works
 
@@ -67,15 +67,19 @@ and `--guide` opens the Guide. Menu-bar commands:
 
 Conform a type to `ClipboardCleaner`, append it to `CleanerRegistry.cleaners`, and add its
 `CleanerInfo` entry (id, title, blurb, symbol) to `CleanerInfo.all` in `Models.swift`. The
-Cleaners window lists every catalogue entry as a native toggle, and the enabled set is
-already persisted in `enabledCleaners`.
+main window lists every catalogue entry as a native toggle, and the enabled set is already
+persisted in `enabledCleaners`.
 
-## Preferences
+## Main window
 
-- **Show icon in dock** (default off) — switches between accessory (menu-bar only) and
-  regular activation policy immediately; the toggle is disabled for 0.8 s after a change
-  so rapid clicks cannot stack activation transitions.
-- **Manage cleaners…** — opens the Cleaners window (also reachable from the status menu).
+The main window holds both settings and cleaners in one `NavigationStack` list:
+
+- **General → Show icon in dock** (default off) — switches between accessory (menu-bar
+  only) and regular activation policy immediately; the toggle is disabled for 0.8 s after a
+  change so rapid clicks cannot stack activation transitions.
+- **Cleaners** — a switch for each active cleaner plus **Clean Clipboard**, with the live
+  status line underneath.
+- Cleaning is also controlled from the menu bar and the Guide window.
 
 Registered defaults are `autoClearEnabled=1` and `showDockIcon=0`.
 

@@ -8,23 +8,37 @@ struct GuideView: View {
     let onOpenPreferences: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(AppInfo.name)
-                    .font(.largeTitle.bold())
-                Text("Clean text, every time you copy.")
-                    .font(.title3)
+                    .font(.title)
+                Text("Clean text, every time you copy")
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Fresh Pastes watches your clipboard and turns copied rich text into clean plain text.", systemImage: "doc.on.clipboard")
-                Label("Plain text and images are never changed.", systemImage: "checkmark.shield")
-                Label("Nothing you copy is stored, logged or sent anywhere.", systemImage: "lock")
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 12) {
+                GridRow {
+                    Image(systemName: "doc.on.clipboard")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, alignment: .center)
+                    Text("Copied rich text is flattened to clean plain text")
+                }
+                GridRow {
+                    Image(systemName: "checkmark.shield")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, alignment: .center)
+                    Text("Plain text and images are left alone")
+                }
+                GridRow {
+                    Image(systemName: "lock")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, alignment: .center)
+                    Text("Nothing you copy is stored, logged or sent anywhere")
+                }
             }
-            .font(.body)
 
             Divider()
 
@@ -35,6 +49,7 @@ struct GuideView: View {
                 .buttonStyle(.borderedProminent)
 
                 Text(guideStatusText)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
@@ -65,6 +80,6 @@ struct GuideView: View {
         if let status = model.manualStatus, !status.isEmpty {
             return status
         }
-        return "Ready — no history, no tracking"
+        return "No history, no tracking"
     }
 }

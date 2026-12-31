@@ -51,12 +51,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         windowManager = WindowManager(model: model)
 
-        model.requestOpenCleaners = { [weak self] in
-            self?.windowManager.showCleaners(activate: true)
-        }
-        model.requestOpenGuide = { [weak self] in
-            self?.windowManager.showGuide(activate: true)
-        }
         model.applyDockPolicy = { [weak self] show in
             self?.applyDockPolicy(show: show)
         }
@@ -124,10 +118,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             windowManager.showGuide(activate: false, orderFrontRegardless: true)
             deactivateForScreenshot()
             windowManager.captureGuideWindow(afterFrames: 120, to: Self.resolve(path: path), completion: completion)
-        case "cleaners":
-            windowManager.showCleaners(activate: false, orderFrontRegardless: true)
-            deactivateForScreenshot()
-            windowManager.captureCleanersWindow(afterFrames: 120, to: Self.resolve(path: path), completion: completion)
         default:
             windowManager.showMain(activate: false, orderFrontRegardless: true)
             deactivateForScreenshot()
@@ -174,7 +164,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Fresh Pastes")
         appMenu.addItem(menuItem(title: "Preferences…", action: #selector(menuOpenPreferences(_:)), key: ","))
-        appMenu.addItem(menuItem(title: "Cleaners…", action: #selector(menuOpenCleaners(_:)), key: ""))
         appMenu.addItem(menuItem(title: "Guide…", action: #selector(menuOpenGuide(_:)), key: ""))
         appMenu.addItem(.separator())
         let hide = NSMenuItem(title: "Hide Fresh Pastes", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
@@ -225,10 +214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func menuOpenPreferences(_ sender: Any?) {
         windowManager.showMain(activate: true)
-    }
-
-    @objc func menuOpenCleaners(_ sender: Any?) {
-        windowManager.showCleaners(activate: true)
     }
 
     @objc func menuOpenGuide(_ sender: Any?) {

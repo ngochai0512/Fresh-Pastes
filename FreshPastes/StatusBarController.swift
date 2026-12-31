@@ -56,21 +56,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             keyEquivalent: ","
         ))
 
-        let more = NSMenuItem(title: "More...", action: nil, keyEquivalent: "")
-        let submenu = NSMenu(title: "More...")
-        submenu.autoenablesItems = false
-        submenu.addItem(item(
+        menu.addItem(item(
             title: "Guide…",
-            action: #selector(AppDelegate.menuOpenGuide(_:)),
-            targetMenu: submenu
+            action: #selector(AppDelegate.menuOpenGuide(_:))
         ))
-        submenu.addItem(item(
-            title: "Cleaners…",
-            action: #selector(AppDelegate.menuOpenCleaners(_:)),
-            targetMenu: submenu
-        ))
-        more.submenu = submenu
-        menu.addItem(more)
 
         menu.addItem(.separator())
 

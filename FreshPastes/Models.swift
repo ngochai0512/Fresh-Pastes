@@ -19,7 +19,7 @@ struct CleanerInfo: Identifiable, Hashable {
         CleanerInfo(
             id: .richText,
             title: "Rich text & fonts",
-            blurb: "Turns RTF, RTFD and HTML clipboard text into clean UTF-8 plain text.",
+            blurb: "Turns RTF, RTFD and HTML clipboard text into clean UTF-8 plain text",
             symbol: "textformat"
         )
     ]
@@ -78,8 +78,6 @@ final class AppModel: ObservableObject {
     let registry: CleanerRegistry
     let service: ClipboardService
 
-    var requestOpenCleaners: (() -> Void)?
-    var requestOpenGuide: (() -> Void)?
     var applyDockPolicy: ((Bool) -> Void)?
 
     init(store: PreferencesStore = PreferencesStore()) {
@@ -98,9 +96,9 @@ final class AppModel: ObservableObject {
             self.cleanedCount += 1
             self.lastCleanedAt = Date()
             if automatic {
-                self.manualStatus = "Auto-cleaned rich text."
+                self.manualStatus = "Auto-cleaned rich text"
             } else {
-                self.manualStatus = "Clipboard cleaned. Paste away."
+                self.manualStatus = "Clipboard cleaned"
             }
         }
     }
@@ -113,16 +111,6 @@ final class AppModel: ObservableObject {
 
     func stopMonitoring() {
         service.shutdown()
-    }
-
-    // MARK: Navigation
-
-    func openCleaners() {
-        requestOpenCleaners?()
-    }
-
-    func openGuide() {
-        requestOpenGuide?()
     }
 
     // MARK: Preferences
@@ -172,9 +160,9 @@ final class AppModel: ObservableObject {
             return
         }
         if !enabledCleaners.contains(.richText) {
-            manualStatus = "Rich text cleaning is turned off in Cleaners."
+            manualStatus = "Rich text cleaning is off"
         } else {
-            manualStatus = "Nothing to clean. Plain text and images are left alone."
+            manualStatus = "Nothing to clean — plain text and images are left alone"
         }
     }
 
