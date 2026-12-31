@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 // MARK: - Preferences
@@ -38,20 +37,24 @@ final class PreferencesStore {
 
 // MARK: - App model
 
-final class AppModel: ObservableObject {
-    @Published var autoClearEnabled: Bool
-    @Published var showDockIcon: Bool
-    @Published var showDockCheckboxEnabled: Bool = true
-    @Published var enabledCleaners: Set<CleanerID>
-    @Published var cleanedCount: Int = 0
-    @Published var lastCleanedAt: Date?
-    @Published var manualStatus: String?
+/// Single source of truth for UI state. Views observe it through lightweight
+/// closure tokens instead of a reactive framework.
+final class AppModel {
+    var autoClearEnabled: Bool
+    var showDockIcon: Bool
+    var showDockCheckboxEnabled: Bool = true
+    var enabledCleaners: Set<CleanerID>
+    var cleanedCount: Int = 0
+    var lastCleanedAt: Date?
+    var manualStatus: String?
 
     let store: PreferencesStore
     let registry: CleanerRegistry
     let service: ClipboardService
 
     var applyDockPolicy: ((Bool) -> Void)?
+
+    private var observers: [UUID: () -> Void] = [:]
 
     init(store: PreferencesStore = PreferencesStore()) {
         self.store = store
@@ -73,6 +76,26 @@ final class AppModel: ObservableObject {
             } else {
                 self.manualStatus = "Clipboard cleaned"
             }
+            self.notifyObservers()
+        }
+    }
+
+    // MARK: Observation
+
+    /// Registers a change callback and returns a token for `removeObserver(_:)`.
+    func addObserver(_ observer: @escaping () -> Void) -> UUID {
+        let token = UUID()
+        observers[token] = observer
+        return token
+    }
+
+    func removeObserver(_ token: UUID) {
+        observers[token] = nil
+    }
+
+    private func notifyObservers() {
+        for observer in observers.values {
+            observer()
         }
     }
 
@@ -92,6 +115,7 @@ final class AppModel: ObservableObject {
         autoClearEnabled = value
         store.autoClearEnabled = value
         service.restartTimer(enabled: value)
+        notifyObservers()
     }
 
     func toggleAutoClear() {
@@ -103,11 +127,16 @@ final class AppModel: ObservableObject {
         showDockIcon = value
         store.showDockIcon = value
         applyDockPolicy?(value)
-        guard changed else { return }
+        guard changed else {
+            notifyObservers()
+            return
+        }
         // Disable the toggle briefly so rapid clicks cannot stack activation changes.
         showDockCheckboxEnabled = false
+        notifyObservers()
         DispatchQueue.main.asyncAfter(deadline: .now() + Mechanics.dockCheckboxLockout) { [weak self] in
             self?.showDockCheckboxEnabled = true
+            self?.notifyObservers()
         }
     }
 
@@ -124,6 +153,7 @@ final class AppModel: ObservableObject {
         // Keep the canonical catalogue order when persisting.
         store.enabledCleaners = CleanerInfo.all.map(\.id).filter { enabledCleaners.contains($0) }.map(\.rawValue)
         service.restartTimer(enabled: autoClearEnabled)
+        notifyObservers()
     }
 
     // MARK: Cleaning
@@ -137,5 +167,6 @@ final class AppModel: ObservableObject {
         } else {
             manualStatus = "Nothing to clean — plain text and images are left alone"
         }
+        notifyObservers()
     }
 }

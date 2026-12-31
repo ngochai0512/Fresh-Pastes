@@ -162,6 +162,7 @@ final class CleanerTests: XCTestCase {
         XCTAssertNil(replaced.rtfdData)
         XCTAssertNil(replaced.htmlData)
         XCTAssertEqual(replaced.stringData, Data("Clean".utf8))
+        XCTAssertNil(replaced.stringFallback)
         XCTAssertEqual(replaced.plainString, "Clean")
         XCTAssertEqual(replaced.changeCount, original.changeCount)
     }

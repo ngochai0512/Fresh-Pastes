@@ -1,14 +1,14 @@
 # Fresh Pastes
 
-A native macOS menu-bar clipboard cleaner written in **Swift + SwiftUI**. It watches the
+A native macOS menu-bar clipboard cleaner written in **Swift + AppKit**. It watches the
 general pasteboard and cleans copied text: rich text (RTF, RTFD, HTML) becomes clean UTF-8
 plain text, tracking parameters come off links, and invisible Unicode watermarks are
 removed. Each cleaner can be toggled independently, and clipboards containing TIFF/image
 data are always left alone.
 
-The interface is built entirely from standard SwiftUI controls — `NavigationStack`,
-`List`, `Toggle`, `Button`, `Label`, `Divider` and SF Symbols — so it follows the system
-look and accessibility behavior without custom-drawn widgets.
+The interface is built entirely from standard AppKit controls — `NSSwitch`, `NSButton`,
+`NSTextField`, `NSImageView`, `NSStackView`, `NSBox` and SF Symbols — with no SwiftUI
+runtime loaded, so windows open light and their memory is released when closed.
 
 No clipboard content is stored, logged, sent anywhere, or kept as history.
 
@@ -19,8 +19,8 @@ No clipboard content is stored, logged, sent anywhere, or kept as history.
 - `FreshPastes/Models/` — cleaner catalogue, pasteboard snapshot, cleaning engine
   (`Cleaner.swift`), polling service (`ClipboardService.swift`), preferences and app state
   (`AppModel.swift`), product metadata (`AppInfo.swift`) and constants (`Mechanics.swift`).
-- `FreshPastes/Views/` — SwiftUI views: `MainWindowView.swift` (General + Cleaners) and
-  `GuideView.swift`.
+- `FreshPastes/Views/` — native AppKit views: `MainWindowView.swift` (General + Cleaners)
+  and `GuideView.swift`.
 - `FreshPastes/Controllers/` — app entry (`FreshPastesApp.swift`), `AppDelegate.swift`,
   `WindowManager.swift` and `StatusBarController.swift`.
 - `FreshPastesTests/` — XCTest suites covering cleaner rules, snapshot behavior, preferences,
@@ -59,9 +59,10 @@ choose one from the menu. For development, `--show-window` opens the main window
 
 ## How cleaning works
 
-`ClipboardService` polls `NSPasteboard.general` every 0.5 s while auto-clean is on. The
-`CleanerRegistry` runs the enabled `ClipboardCleaner`s in order; each cleaner's output feeds
-the next, and any clipboard containing a TIFF flavor is skipped. Three cleaners ship,
+`ClipboardService` polls `NSPasteboard.general` every 0.5 s while auto-clean is on, but only
+reads the clipboard after its `changeCount` actually changes, so idle ticks allocate nothing.
+The `CleanerRegistry` runs the enabled `ClipboardCleaner`s in order; each cleaner's output
+feeds the next, and any clipboard containing a TIFF flavor is skipped. Three cleaners ship,
 enabled by default:
 
 1. **Rich text & fonts** (`RichTextCleaner`) — requires at least one of RTF, RTFD, HTML;
@@ -92,7 +93,7 @@ cleaner in `CleanerID.allCases`. Add tests for the new cleaner in `FreshPastesTe
 
 ## Main window
 
-The main window holds both settings and cleaners in one `NavigationStack` list:
+The main window holds both settings and cleaners in one lightweight native view:
 
 - **General → Show icon in dock** (default off) — switches between accessory (menu-bar
   only) and regular activation policy immediately; the toggle is disabled for 0.8 s after a

@@ -14,8 +14,7 @@ let package = Package(
             name: "FreshPastes",
             path: "FreshPastes",
             linkerSettings: [
-                .linkedFramework("AppKit"),
-                .linkedFramework("SwiftUI")
+                .linkedFramework("AppKit")
             ]
         ),
         .testTarget(

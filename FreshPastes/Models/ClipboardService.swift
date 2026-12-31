@@ -8,6 +8,7 @@ final class ClipboardService {
     private let pasteboard = NSPasteboard.general
     private let registry: CleanerRegistry
     private var timer: Timer?
+    private var lastChangeCount: Int?
 
     var isAutomaticEnabled: (() -> Bool)?
     var enabledCleanerIDs: (() -> Set<CleanerID>)?
@@ -22,11 +23,14 @@ final class ClipboardService {
     func restartTimer(enabled: Bool) {
         timer?.invalidate()
         timer = nil
+        // Settings may have changed, so re-check the current clipboard on the next poll.
+        lastChangeCount = nil
         guard enabled else { return }
 
         let newTimer = Timer(timeInterval: Mechanics.pollInterval, repeats: true) { [weak self] _ in
             self?.pollAutomatic()
         }
+        newTimer.tolerance = Mechanics.pollInterval / 4
         RunLoop.main.add(newTimer, forMode: .common)
         timer = newTimer
         pollAutomatic()
@@ -35,21 +39,28 @@ final class ClipboardService {
     func shutdown() {
         timer?.invalidate()
         timer = nil
+        lastChangeCount = nil
     }
 
     private func pollAutomatic() {
         guard isAutomaticEnabled?() ?? false else { return }
 
-        // Every tick runs the TIFF, rich-type and string checks again. A cleaned
-        // clipboard carries only the string flavor, so later ticks stop at the
-        // rich-type guard.
-        let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
-        let enabled = enabledCleanerIDs?() ?? []
-        guard let result = registry.clean(snapshot: snapshot, enabled: enabled, manual: false) else {
-            return
+        autoreleasepool {
+            // Do nothing until another app changes the pasteboard. This keeps
+            // steady-state allocations near zero between copies.
+            let changeCount = pasteboard.changeCount
+            guard changeCount != lastChangeCount else { return }
+
+            let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
+            let enabled = enabledCleanerIDs?() ?? []
+            guard let result = registry.clean(snapshot: snapshot, enabled: enabled, manual: false) else {
+                lastChangeCount = changeCount
+                return
+            }
+            writePlainText(result.text)
+            lastChangeCount = pasteboard.changeCount
+            onCleaned?(result, true)
         }
-        writePlainText(result.text)
-        onCleaned?(result, true)
     }
 
     @discardableResult
@@ -57,9 +68,11 @@ final class ClipboardService {
         let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
         let enabled = enabledCleanerIDs?() ?? []
         guard let result = registry.clean(snapshot: snapshot, enabled: enabled, manual: true) else {
+            lastChangeCount = snapshot.changeCount
             return nil
         }
         writePlainText(result.text)
+        lastChangeCount = pasteboard.changeCount
         onCleaned?(result, false)
         return result
     }

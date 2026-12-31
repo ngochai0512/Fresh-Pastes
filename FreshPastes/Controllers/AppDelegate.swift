@@ -55,8 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.applyDockPolicy(show: show)
         }
 
-        buildMainMenu()
-
         if screenshotMode {
             // Never become the active app and never take key focus while capturing.
             NSApp.setActivationPolicy(.accessory)
@@ -152,6 +150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if show {
             buildMainMenu()
             NSApp.mainMenu = mainMenu
+        } else if mainMenu != nil {
+            // The app menu is only used while the dock icon is visible; release
+            // it in menu-bar-only mode.
+            NSApp.mainMenu = nil
+            mainMenu = nil
         }
     }
 

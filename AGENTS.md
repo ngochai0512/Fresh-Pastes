@@ -8,28 +8,29 @@ This file instructs AI coding agents working in this repo. Humans: `README.md` i
 
 Read this before exploring; it saves a full README pass.
 
-- Native macOS menu-bar clipboard cleaner written in Swift + SwiftUI: **Fresh Pastes** turns copied rich text (RTF, RTFD, HTML) into clean UTF-8 plain text, strips tracking parameters from links, and removes invisible Unicode text watermarks. Each cleaner is independently toggleable; clipboards carrying TIFF/image data are always left alone. Built for Apple silicon; macOS 13.0 floor.
+- Native macOS menu-bar clipboard cleaner written in Swift + AppKit: **Fresh Pastes** turns copied rich text (RTF, RTFD, HTML) into clean UTF-8 plain text, strips tracking parameters from links, and removes hidden AI attribution and invisible Unicode text watermarks. Each cleaner is independently toggleable; clipboards carrying TIFF/image data are always left alone. Built for Apple silicon; macOS 13.0 floor.
 - Build system: one source of truth, `Package.swift` (swift-tools-version 5.9), an executable target `FreshPastes` built from the `FreshPastes/` folder at the repo root and a test target `FreshPastesTests` under `FreshPastesTests/`. There is no Xcode project, no xcodegen, no build or packaging script, and no third-party code. Swift is the only language in the repo.
-- MVC layout: `FreshPastes/Models/` (domain types, cleaning engine, preferences, state, constants), `FreshPastes/Views/` (SwiftUI views), `FreshPastes/Controllers/` (app entry, delegate, windows, status menu); tests mirror the model layer in `FreshPastesTests/`.
+- MVC layout: `FreshPastes/Models/` (domain types, cleaning engine, preferences, state, constants), `FreshPastes/Views/` (AppKit `NSView` classes), `FreshPastes/Controllers/` (app entry, delegate, windows, status menu); tests mirror the model layer in `FreshPastesTests/`.
 - Entry point: `@main struct FreshPastesApp` in `FreshPastes/Controllers/FreshPastesApp.swift`. `static main()` starts `NSApplication` with `AppDelegate` and the `.accessory` activation policy. Do not add a `main.swift` or a second `@main`.
-- UI rule: build every screen from standard SwiftUI controls — `NavigationStack`, `List` with `.inset` style, `Section`, `Toggle` (`.checkbox` / `.switch`), `Button` (`.bordered`, `.borderedProminent`, `.link`), `Label`, `LabeledContent`, `Divider`, `Image(systemName:)`, system colors, materials and fonts. **No hand-drawn or hand-built controls**: no custom checkbox/switch/pill/icon views, no `RoundedRectangle`/`Capsule` artwork standing in for native controls, no absolute `.offset` layouts. If SwiftUI has a native control for it, use that.
+- UI rule: build every screen from standard AppKit controls — `NSStackView`, `NSSwitch`, `NSButton`, `NSTextField`, `NSImageView`, `NSBox` separators, Auto Layout constraints, SF Symbols, and system colors/fonts. **No SwiftUI** (it loads a large runtime that never leaves memory) and **no hand-drawn controls**: no custom checkbox/switch/pill shapes, no `CALayer`/CoreGraphics artwork standing in for native controls, no manual frame math where Auto Layout applies. Use the native control.
+- State updates are plain closures: `AppModel.addObserver` returns a token that views remove in `deinit`; there is no Combine/SwiftUI observation.
 - Layering (MVC), one concern per file:
   - `Controllers/FreshPastesApp.swift` — entry point; wires the delegate and runs the app.
   - `Controllers/AppDelegate.swift` — `NSApplicationDelegate`: launch-option parsing (`LaunchOptions`: `--screenshot`, `--screen`, `--show-window`, `--guide`, `--background`), activation policy, status item wiring, main menu, dock policy, termination. Menu actions forward to `AppModel` and `WindowManager`.
-  - `Controllers/WindowManager.swift` — creates and owns every `NSWindow` through `NSHostingController` and `NSWindow(contentViewController:)`: the main window (`MainWindowView`) and the Guide (`GuideView`). Uses the fixed sizes in `Mechanics`, centres windows with `NSWindow.center()`, hides windows on close, and implements the `--screenshot` capture path.
+  - `Controllers/WindowManager.swift` — creates and owns every `NSWindow` through `NSViewController`/`NSWindow(contentViewController:)`: the main window (`MainWindowView`) and the Guide (`GuideView`). Uses the fixed sizes in `Mechanics`, centres windows with `NSWindow.center()`, releases windows and their content controllers synchronously in `windowWillClose` (with `malloc_zone_pressure_relief`), and implements the `--screenshot` capture path.
   - `Controllers/StatusBarController.swift` — the menu-bar item (`doc.on.clipboard` SF Symbol) and its menu (`Clear formatting from clipboard`, separator, `Automatically clear formatting` toggle, `Preferences...`, `Guide…`, separator, `Quit`).
   - `Models/AppModel.swift` — `DefaultsKey` (every `UserDefaults` key string), `PreferencesStore` (the only code that reads/writes preferences; injectable `UserDefaults` for tests), and `AppModel` (the single `ObservableObject` holding UI state, status text, enabled cleaners and dock side effects).
   - `Models/Cleaner.swift` — `CleanerID`, `CleanerInfo` (the cleaner catalogue: title, blurb, symbol), `PasteboardSnapshot` (immutable picture of one pasteboard state), `ClipboardCleaner` protocol, the three cleaners (`RichTextCleaner`, `TrackingLinksCleaner`, `AIWatermarkCleaner`) and `CleanerRegistry`.
   - `Models/ClipboardService.swift` — the 0.5 s poll timer and manual `cleanNow()`. No view touches `NSPasteboard` directly.
   - `Models/AppInfo.swift` — product metadata: `name`, bundle `version`, `currentYear`, `copyright`.
   - `Models/Mechanics.swift` — the constants behind behavior and sizing: `pollInterval`, `stringEncoding`, `dockCheckboxLockout`, `registeredDefaults`, and the window sizes. Values here, not literals at call sites.
-  - `Views/MainWindowView.swift` — the single main window: a `NavigationStack` around an inset `List` with a General section (dock-icon switch) and a Cleaners section (a native switch toggle per `CleanerInfo.all` entry, a `Clean Clipboard` prominent button and the live status footer). There are no sidebar tabs or separate Cleaners window.
-  - `Views/GuideView.swift` — the Guide window: what the app does, privacy behavior, a `Clean Clipboard` button, an auto-clean checkbox toggle and an `Open Preferences` default button.
-- How cleaning works: `ClipboardService` polls `NSPasteboard.general` every 0.5 s while auto-clear is on. `CleanerRegistry.clean(snapshot:enabled:manual:)` runs each enabled `ClipboardCleaner` in order against the snapshot, feeding each cleaner's plain-text output into the next, and skips any board with a TIFF flavor. `RichTextCleaner` requires at least one of RTF/RTFD/HTML; for automatic cleaning it requires a plain-string flavor, decodes it as UTF-8 (`Mechanics.stringEncoding`), clears the pasteboard, declares only `.string` and writes the text back; manual **Clean Clipboard** (`manual: true`) may additionally derive text from RTF/RTFD/HTML via `NSAttributedString`. `TrackingLinksCleaner` uses `NSDataDetector` to find HTTP(S) links in plain text and removes `utm_*`/`hsa_*`/`mtm_*`/`pk_*` and known click-ID query items, keeping other query items and fragments. `AIWatermarkCleaner` removes hidden AI attribution: invisible watermark scalars (zero-width space, word joiner, BOM, bidi controls, invisible operators, tag characters, variation selectors, fillers, soft hyphen) plus HTML, JSX and Markdown comments whose text names an AI tool or attribution ("Made by Claude", "Generated by ChatGPT", …); it preserves ZWJ inside emoji sequences, ZWNJ between non-Latin letters, and emoji/text variation selectors after emoji, and leaves comments that do not mention AI alone. Clipboard content is never stored, logged, persisted or sent anywhere.
+  - `Views/MainWindowView.swift` — the single main window (`NSView`): a vertical `NSStackView` with a General section (dock-icon `NSSwitch`), a Cleaners section (`NSSwitch` per `CleanerInfo.all` entry, a `Clipboard` row with a native `Clean Clipboard` button and the live status label). There are no sidebar tabs or separate Cleaners window.
+  - `Views/GuideView.swift` — the Guide window (`NSView`): what the app does, privacy behavior, a `Clean Clipboard` button, an auto-clean checkbox and an `Open Preferences` default button.
+- How cleaning works: `ClipboardService` polls `NSPasteboard.general` every 0.5 s while auto-clear is on, but skips reading it unless `changeCount` changed since the last check (the cache resets when the timer restarts or settings change; manual cleaning updates it too). `CleanerRegistry.clean(snapshot:enabled:manual:)` runs each enabled `ClipboardCleaner` in order against the snapshot, feeding each cleaner's plain-text output into the next, and skips any board with a TIFF flavor. `RichTextCleaner` requires at least one of RTF/RTFD/HTML; for automatic cleaning it requires a plain-string flavor, decodes it as UTF-8 (`Mechanics.stringEncoding`), clears the pasteboard, declares only `.string` and writes the text back; manual **Clean Clipboard** (`manual: true`) may additionally derive text from RTF/RTFD/HTML via `NSAttributedString`. `TrackingLinksCleaner` uses `NSDataDetector` to find HTTP(S) links in plain text and removes `utm_*`/`hsa_*`/`mtm_*`/`pk_*` and known click-ID query items, keeping other query items and fragments. `AIWatermarkCleaner` removes hidden AI attribution: invisible watermark scalars (zero-width space, word joiner, BOM, bidi controls, invisible operators, tag characters, variation selectors, fillers, soft hyphen) plus HTML, JSX and Markdown comments whose text names an AI tool or attribution ("Made by Claude", "Generated by ChatGPT", …); it preserves ZWJ inside emoji sequences, ZWNJ between non-Latin letters, and emoji/text variation selectors after emoji, and leaves comments that do not mention AI alone. Clipboard content is never stored, logged, persisted or sent anywhere.
 - Adding a metadata cleaner (the extension point): add a `CleanerID` case, add its `CleanerInfo` entry (title, blurb, symbol) to `CleanerInfo.all` in `Models/Cleaner.swift`, and append a `ClipboardCleaner` conformance to `CleanerRegistry.cleaners`. The main window's Cleaners section renders a native toggle for every catalogue entry automatically and `enabledCleaners` persistence already carries it; fresh installs default to all `CleanerID.allCases`. Polling, the status menu, `cleanNow` and window code need no change. A cleaner that reads a new pasteboard flavor also extends `PasteboardSnapshot`.
 - Preferences: all keys are in `DefaultsKey`; registered defaults are `Mechanics.registeredDefaults` (`autoClearEnabled=true`, `showDockIcon=false`), plus `enabledCleaners` (defaults to all `CleanerID.allCases`) added by `PreferencesStore`. A stored empty cleaner list is respected as "all off". `Show icon in dock` applies the activation policy immediately, then disables its toggle for `Mechanics.dockCheckboxLockout` (0.8 s). There is no "Start at login" control: `SMAppService` needs an app bundle, and this repo ships none — don't add a hand-rolled LaunchAgent in its place.
 - Extension points between layers are closures on `AppModel` (`applyDockPolicy`) and on `ClipboardService` (`isAutomaticEnabled`, `enabledCleanerIDs`, `onCleaned`) so the model never reaches up into windows or the app delegate.
-- Third-party dependencies: none. Swift standard library, AppKit, SwiftUI, Combine, CoreGraphics and Foundation only.
+- Third-party dependencies: none. Swift standard library, AppKit, CoreGraphics and Foundation only.
 
 ### Quick Pre-flight
 
@@ -43,7 +44,6 @@ Primary sources for anything unfamiliar. Where a rule below is stricter than a d
 | --- | --- |
 | Swift language | https://developer.apple.com/documentation/swift |
 | API naming & design | https://www.swift.org/documentation/api-design-guidelines/ |
-| SwiftUI | https://developer.apple.com/documentation/swiftui |
 | AppKit (`NSPasteboard`, `NSWindow`, `NSStatusItem`, `NSApplication`) | https://developer.apple.com/documentation/appkit |
 | Swift Package Manager | https://www.swift.org/documentation/package-manager/ |
 | Human Interface Guidelines | https://developer.apple.com/design/human-interface-guidelines/ |
@@ -103,14 +103,15 @@ This project is an independent implementation, not a port. The code and its docs
 ## 3. Architecture Hygiene
 
 - **Reuse before writing.** Code should be reusable, and new code must not overlap something that already exists: search first, then call or extend the existing helper, type, switch, formatter or view instead of copying or re-implementing it. If two blocks differ only in a small detail, parameterise the shared one rather than forking the body. One concept has one home (for example `DefaultsKey`, `CleanerInfo.all`, `Mechanics`, `AppInfo`).
-- Use native SwiftUI controls and layout (`NavigationStack`, `List`, `Section`, `Toggle`, `Button`, `Label`, `LabeledContent`, `Divider`, `Spacer`, `VStack`/`HStack`) rather than reconstructing controls from shapes or absolute offsets. Custom chrome needs a concrete reason; "closer to a mockup" is not one.
+- Use native AppKit controls and Auto Layout (`NSStackView`, `NSSwitch`, `NSButton`, `NSTextField`, `NSImageView`, `NSBox`) rather than reconstructing controls from shapes or manual frames. Custom chrome needs a concrete reason; "closer to a mockup" is not one. Do not reintroduce SwiftUI without an explicit request.
 - Cleaning logic lives in `Models/Cleaner.swift` and `Models/ClipboardService.swift` and deals in `PasteboardSnapshot` values. Views never read or write `NSPasteboard`; `WindowManager` never cleans; `ClipboardService` never opens windows. If `AppModel` needs a side effect, route it through the existing closure hooks rather than importing the delegate.
 - Every timing, default and window size used for behaviour belongs in `Mechanics.swift` (`pollInterval`, `stringEncoding`, `dockCheckboxLockout`, `registeredDefaults`, `mainWindowSize`, `guideWindowSize`). Never re-derive `0.5`, `0.8` or a hardcoded window frame at a call site. Product name/version/copyright strings come from `AppInfo`.
 - Preferences: every key string is a `DefaultsKey` constant. `PreferencesStore` is the only type touching `UserDefaults` for app state; `AppModel.set*` methods write through it and fan out side effects (dock policy, login item, monitoring). Renaming a key silently resets users' settings — add a new key or keep the old one.
 - The clipboard is private user data: never log, persist, cache, transmit or display its contents beyond deriving the cleaned string in memory and the generic status line (`manualStatus`). No history, no analytics, no network code.
 - Adding a cleaner is a three-place change: a `CleanerID` case, the `CleanerInfo.all` entry (title, blurb, symbol), and a `ClipboardCleaner` conformance appended to `CleanerRegistry.cleaners` — plus a `PasteboardSnapshot` extension only if it reads a new flavor. `MainWindowView` renders the catalogue automatically. Add a matching case to `FreshPastesTests/CleanerTests.swift`.
 - `--screenshot` (with `--screen`) is the automated visual contract: it must keep rendering without activating the app or stealing focus, and write a non-empty PNG. The normal launch path stays menu-bar-only (status item, no window) until `--show-window`, `--guide` or a menu command opens one.
-- AppKit windows are created and kept in `WindowManager`; SwiftUI views are presentations fed by `AppModel` or explicit parameters. Don't create `NSWindow`s in views or keep product UI state in the delegate.
+- Memory discipline: keep the footprint flat. The pasteboard is only read when `changeCount` changes, `PasteboardSnapshot` reads each flavor once (no duplicate string/fallback copies), the shared `NSDataDetector` is built once, closed windows are released rather than hidden, polling bodies sit in `autoreleasepool`, and no SwiftUI/Combine runtime is linked or loaded.
+- AppKit windows are created and kept in `WindowManager`; views are `NSView` subclasses fed by `AppModel` or explicit parameters that subscribe with `addObserver` and unsubscribe in `deinit`. Don't create `NSWindow`s in views or keep product UI state in the delegate.
 - No dead code, no commented-out code, no "temporary" hacks without a one-line note saying when they go away. Delete rather than comment out.
 
 ## 4. Dependencies
@@ -121,7 +122,7 @@ This project is an independent implementation, not a port. The code and its docs
 
 ## 5. Toolchain
 
-- `swift-tools-version: 5.9`; minimum deployment target macOS 13.0 (`platforms: [.macOS(.v13)]`); `Package.swift` declares one executable target `FreshPastes` with `path: "FreshPastes"`, linking AppKit and SwiftUI. Keep the floor unless asked: `NavigationSplitView`, `NSHostingController.sizingOptions` and the other SwiftUI/AppKit APIs used by the views must stay available.
+- `swift-tools-version: 5.9`; minimum deployment target macOS 13.0 (`platforms: [.macOS(.v13)]`); `Package.swift` declares one executable target `FreshPastes` with `path: "FreshPastes"`, linking AppKit only. Keep the floor unless asked: `NSSwitch` and the other AppKit APIs used by the views must stay available.
 - Built and tested with Swift 6.4.4 on macOS 26/27 SDK (README). If local Xcode and the command line differ, say which one you built with rather than silently reporting a result from the other.
 - There is no app bundle, packaging script or Info.plist in the repo: `swift build` and `swift run FreshPastes` produce and launch the bare executable. The app is not sandboxed, signed or notarized; don't claim otherwise. Because there is no bundle, features that require one (such as `SMAppService` login items) are intentionally absent rather than reimplemented by hand.
 
@@ -132,19 +133,7 @@ This project is an independent implementation, not a port. The code and its docs
 - **Exceptions — one-line is allowed only for these:**
   - A single trailing closure with a short body, e.g. `.filter { !$0.isLocked }`.
   - Subscript or optional-chaining access, e.g. `item?.position ?? .zero`.
-- **Style for SwiftUI properties:**
-
-  Good:
-  ```swift
-  Image(systemName: icon)
-      .imageScale(.large)
-      .foregroundStyle(.tint)
-  ```
-
-  Bad:
-  ```swift
-  Image(systemName: icon).imageScale(.large).foregroundStyle(.tint)
-  ```
+- **Auto Layout:** pin views with `translatesAutoresizingMaskIntoConstraints = false` and explicit `NSLayoutConstraint`s or `NSStackView`; never position controls with magic frames.
 - **Style for conditional statements and control flows if there are more than 3 conditions**:
 ```swift
 if condition1,
@@ -177,7 +166,7 @@ var symbol: String {
 }
 ```
 - **Files and types:** `UpperCamelCase` types, one primary type per file where the file is named after it. A new subsystem gets its own file under `FreshPastes/`. Views do not call services directly; services do not mutate the model.
-- **Comments:** every function, method and initializer that isn't a trivial SwiftUI `body` has a `///` doc comment that says what it does in plain language: a short summary, then how only where that helps the reader. Aim for 1–3 lines; a genuinely complex function may use up to 4. Keep the technical values a reader needs (units, limits, named constants), drop the rest. Block-level `// MARK: -` sections and short `//` notes before a non-obvious block are welcome. Never restate a line of code, and never cite another product's symbols or addresses (section 0). No process markers (`NEW`, ownerless `TODO`, conditional-free `FIXME`).
+- **Comments:** every non-trivial function, method and initializer has a `///` doc comment that says what it does in plain language: a short summary, then how only where that helps the reader. Aim for 1–3 lines; a genuinely complex function may use up to 4. Keep the technical values a reader needs (units, limits, named constants), drop the rest. Block-level `// MARK: -` sections and short `//` notes before a non-obvious block are welcome. Never restate a line of code, and never cite another product's symbols or addresses (section 0). No process markers (`NEW`, ownerless `TODO`, conditional-free `FIXME`).
   Each file header contains a small comment that covers what the file does.
 - **Magic numbers:** name them in `Mechanics` (timings, sizes, defaults) or derive them from `AppInfo` (product strings). A literal is acceptable only where the surrounding expression is the definition.
 - **Accessibility:** prefer native controls so labels, roles and keyboard focus come from the system. Keep accessibility labels on icon-only controls (the status item), hide decorative symbols with `.accessibilityHidden(true)`, and never rely on color alone.
@@ -213,7 +202,7 @@ Before reporting a change as finished, confirm all of the following:
 - [ ] Cleaning changes pass the `CleanerTests` suite: rich text + string is flattened to `.string` only; plain text is byte-identical; TIFF-bearing boards are untouched; auto-clear off leaves the board alone until manual clean.
 - [ ] No dead code, commented-out code, or unexplained temporary hacks left behind.
 - [ ] New code calls or extends existing helpers instead of duplicating them (see §3 "Reuse before writing").
-- [ ] UI uses native SwiftUI controls only — no hand-built checkboxes, switches, buttons, icons or absolute-offset layouts (see Orientation).
+- [ ] UI uses native AppKit controls only — no SwiftUI, no hand-built checkboxes, switches, buttons, icons or manual frame layouts (see Orientation).
 - [ ] No new dependency added without approval (section 4).
 - [ ] No deprecated API introduced (section 6).
 - [ ] No third-party internals, bundle identifiers, captured resources, ads or promotional copy added to code, comments or docs (section 0).
@@ -235,7 +224,7 @@ If any box can't be checked, say so explicitly in the report rather than omittin
 
 - Nothing here happens until the user asks. Prepare the change, leave it uncommitted, and offer the message (section 2).
 - Suggesting is not committing. When the user says 'suggest commit message', it means suggesting.
-- Conventional style: `type(scope): imperative summary` — e.g. `refactor(ui): use native SwiftUI controls across all windows`.
+- Conventional style: `type(scope): imperative summary` — e.g. `refactor(ui): use native AppKit controls across all windows`.
 - Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - Body (when non-trivial): what moved, why, verification line. Pure refactors state "no behavior change" explicitly (or name the intentional behavior change).
 - One logical change per commit — don't bundle a refactor and a feature, and don't spread one change across unrelated commits. You need to split commits when there are features and refactors mixed together.

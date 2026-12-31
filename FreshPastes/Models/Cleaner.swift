@@ -60,8 +60,14 @@ struct PasteboardSnapshot {
         self.changeCount = pasteboard.changeCount
         self.types = pasteboardTypes
         self.hasTIFF = pasteboardTypes.contains(.tiff)
-        self.stringData = pasteboardTypes.contains(.string) ? pasteboard.data(forType: .string) : nil
-        self.stringFallback = pasteboardTypes.contains(.string) ? pasteboard.string(forType: .string) : nil
+
+        // Read the plain string once; only fall back to the string accessor when
+        // no data representation is available. This avoids holding two copies.
+        let hasString = pasteboardTypes.contains(.string)
+        let data = hasString ? pasteboard.data(forType: .string) : nil
+        self.stringData = data
+        self.stringFallback = hasString && data == nil ? pasteboard.string(forType: .string) : nil
+
         self.rtfData = pasteboardTypes.contains(.rtf) ? pasteboard.data(forType: .rtf) : nil
         self.rtfdData = pasteboardTypes.contains(.rtfd) ? pasteboard.data(forType: .rtfd) : nil
         self.htmlData = pasteboardTypes.contains(.html) ? pasteboard.data(forType: .html) : nil
@@ -100,7 +106,7 @@ struct PasteboardSnapshot {
             changeCount: changeCount,
             types: [.string],
             stringData: text.data(using: .utf8),
-            stringFallback: text,
+            stringFallback: nil,
             rtfData: nil,
             rtfdData: nil,
             htmlData: nil,
@@ -212,6 +218,11 @@ struct TrackingLinksCleaner: ClipboardCleaner {
     /// Query parameter prefixes that mark tracking fields.
     private static let trackingPrefixes = ["utm_", "hsa_", "mtm_", "pk_"]
 
+    /// Shared link detector; building one per clean would allocate on every paste.
+    private static let linkDetector = try? NSDataDetector(
+        types: NSTextCheckingResult.CheckingType.link.rawValue
+    )
+
     func clean(_ snapshot: PasteboardSnapshot, manual: Bool) -> CleanedClipboard? {
         guard !snapshot.hasTIFF, snapshot.types.contains(.string), let text = snapshot.plainString else {
             return nil
@@ -229,14 +240,15 @@ struct TrackingLinksCleaner: ClipboardCleaner {
     /// Returns `text` with tracked query parameters removed from every detected
     /// HTTP(S) link, or the same text when nothing changed.
     static func removingTrackingParameters(from text: String) -> String {
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
-            return text
-        }
+        // Tracking parameters only exist in a query string, so skip the detector
+        // (and its framework load) for text with no question mark.
+        guard text.contains("?") else { return text }
+        guard let detector = linkDetector else { return text }
         let range = NSRange(location: 0, length: (text as NSString).length)
         let matches = detector.matches(in: text, options: [], range: range)
-        let mutable = NSMutableString(string: text)
 
-        for match in matches.reversed() {
+        var replacements: [(range: NSRange, text: String)] = []
+        for match in matches {
             guard let url = match.url,
                   let scheme = url.scheme?.lowercased(),
                   scheme == "http" || scheme == "https",
@@ -256,9 +268,14 @@ struct TrackingLinksCleaner: ClipboardCleaner {
             var cleaned = components
             cleaned.queryItems = kept.isEmpty ? nil : kept
             guard let replacement = cleaned.string, replacement != url.absoluteString else { continue }
-            mutable.replaceCharacters(in: match.range, with: replacement)
+            replacements.append((match.range, replacement))
         }
 
+        guard !replacements.isEmpty else { return text }
+        let mutable = NSMutableString(string: text)
+        for replacement in replacements.reversed() {
+            mutable.replaceCharacters(in: replacement.range, with: replacement.text)
+        }
         return mutable as String
     }
 }
@@ -296,35 +313,34 @@ struct AIWatermarkCleaner: ClipboardCleaner {
     /// kept between emoji, non-joiner is kept inside non-Latin words, and the two
     /// text/emoji variation selectors are kept only after an emoji.
     static func removingInvisibleCharacters(from text: String) -> String {
-        let scalars = Array(text.unicodeScalars)
+        guard containsCandidateScalar(in: text) else { return text }
+
         var result = String.UnicodeScalarView()
-        result.reserveCapacity(scalars.count)
+        result.reserveCapacity(text.unicodeScalars.count)
+        var iterator = text.unicodeScalars.makeIterator()
+        var previous: Unicode.Scalar?
+        var current = iterator.next()
 
-        for (index, scalar) in scalars.enumerated() {
-            let previous = index > 0 ? scalars[index - 1] : nil
-            let next = index + 1 < scalars.count ? scalars[index + 1] : nil
-
+        while let scalar = current {
+            let next = iterator.next()
+            let keep: Bool
             switch scalar.value {
             case 0x200D:
-                if let previous, let next,
-                   previous.properties.isEmoji, next.properties.isEmoji {
-                    result.append(scalar)
-                }
+                keep = previous?.properties.isEmoji == true && next?.properties.isEmoji == true
             case 0x200C:
-                if let previous, let next,
-                   previous.properties.isAlphabetic, next.properties.isAlphabetic,
-                   previous.value > 0x7F || next.value > 0x7F {
-                    result.append(scalar)
-                }
+                keep = previous?.properties.isAlphabetic == true
+                    && next?.properties.isAlphabetic == true
+                    && ((previous?.value ?? 0) > 0x7F || (next?.value ?? 0) > 0x7F)
             case 0xFE0E, 0xFE0F:
-                if let previous, previous.properties.isEmoji {
-                    result.append(scalar)
-                }
+                keep = previous?.properties.isEmoji == true
             default:
-                if !hiddenScalarValues.contains(scalar.value) {
-                    result.append(scalar)
-                }
+                keep = !isHiddenScalar(scalar.value)
             }
+            if keep {
+                result.append(scalar)
+            }
+            previous = scalar
+            current = next
         }
 
         return String(result)
@@ -333,20 +349,15 @@ struct AIWatermarkCleaner: ClipboardCleaner {
     /// Removes HTML (`<!-- … -->`), JSX (`{/* … */}`) and Markdown reference
     /// (`[//]: # (…)`) comments when their text mentions AI attribution.
     static func removingHiddenAIAttribution(from text: String) -> String {
-        let original = text as NSString
-        let commentPatterns = [
-            "<!--(.*?)-->",
-            "\\{/\\*(.*?)\\*/\\}",
-            "(?m)^[ \\t]*\\[//\\]:[ \\t]*#?[ \\t]*\\(([^\\n]*)\\)[ \\t]*\\n?"
-        ]
+        guard text.contains("<!--") || text.contains("{/*") || text.contains("[//]:") else {
+            return text
+        }
 
+        let original = text as NSString
         var rangesToRemove: [NSRange] = []
         let fullRange = NSRange(location: 0, length: original.length)
 
-        for pattern in commentPatterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else {
-                continue
-            }
+        for regex in commentRegexes {
             for match in regex.matches(in: text, options: [], range: fullRange) {
                 let contentRange = match.numberOfRanges > 1 ? match.range(at: 1) : match.range
                 guard contentRange.location != NSNotFound else { continue }
@@ -365,43 +376,57 @@ struct AIWatermarkCleaner: ClipboardCleaner {
         return mutable as String
     }
 
+    /// Fast pre-scan so ordinary text skips building a new string at all.
+    private static func containsCandidateScalar(in text: String) -> Bool {
+        for scalar in text.unicodeScalars {
+            let value = scalar.value
+            if isHiddenScalar(value) || value == 0x200C || value == 0x200D || value == 0xFE0E || value == 0xFE0F {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Whether a scalar is an invisible format control, filler, variation
+    /// selector or tag character removed as a watermark.
+    private static func isHiddenScalar(_ value: UInt32) -> Bool {
+        switch value {
+        case 0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x180E, 0x200B,
+             0x200E, 0x200F, 0x3164, 0xFEFF, 0xFFA0, 0xFFF9, 0xFFFA, 0xFFFB:
+            return true
+        case 0x202A...0x202E, // bidi embedding and override controls
+             0x2060...0x2064, // word joiner and invisible math operators
+             0x2066...0x206F, // bidi isolates and deprecated format controls
+             0xFE00...0xFE0D, // variation selectors 1-14
+             0xE0000...0xE007F, // tag characters
+             0xE0100...0xE01EF: // variation selectors supplement
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Compiled comment patterns; created once on first text that contains comment markup.
+    private static let commentRegexes: [NSRegularExpression] = [
+        "<!--(.*?)-->",
+        "\\{/\\*(.*?)\\*/\\}",
+        "(?m)^[ \\t]*\\[//\\]:[ \\t]*#?[ \\t]*\\(([^\\n]*)\\)[ \\t]*\\n?"
+    ].compactMap { try? NSRegularExpression(pattern: $0, options: [.dotMatchesLineSeparators]) }
+
     /// Whether a hidden comment reads as an AI attribution or watermark.
     private static func mentionsAI(_ text: String) -> Bool {
         let lowercased = text.lowercased()
-        let markers = [
-            "claude", "anthropic", "chatgpt", "openai", "gpt", "gemini", "copilot",
-            "ai-generated", "ai generated", "generated by ai", "made by ai",
-            "written by ai", "assisted by ai", "llm"
-        ]
-        return markers.contains(where: { lowercased.contains($0) })
+        for marker in attributionMarkers where lowercased.contains(marker) {
+            return true
+        }
+        return false
     }
 
-    /// Ranges and single scalars that are invisible format controls, fillers,
-    /// variation selectors or tag characters.
-    private static let hiddenScalarValues: Set<UInt32> = Set(
-        [
-        0x00AD, // soft hyphen
-        0x034F, // combining grapheme joiner
-        0x061C, // Arabic letter mark
-        0x115F, 0x1160, // Hangul fillers
-        0x180E, // Mongolian vowel separator
-        0x200B, // zero width space
-        0x200E, 0x200F, // left-to-right and right-to-left marks
-        0x202A, 0x202B, 0x202C, 0x202D, 0x202E, // bidi embedding and override controls
-        0x2060, // word joiner
-        0x2061, 0x2062, 0x2063, 0x2064, // invisible math operators
-        0x2066, 0x2067, 0x2068, 0x2069, // bidi isolates
-        0x206A, 0x206B, 0x206C, 0x206D, 0x206E, 0x206F, // deprecated format controls
-        0x3164, // Hangul filler
-        0xFE00, 0xFE01, 0xFE02, 0xFE03, 0xFE04, 0xFE05, 0xFE06, 0xFE07,
-        0xFE08, 0xFE09, 0xFE0A, 0xFE0B, 0xFE0C, 0xFE0D, // variation selectors 1-14
-        0xFEFF, // zero width no-break space / byte order mark
-        0xFFA0, // halfwidth Hangul filler
-        0xFFF9, 0xFFFA, 0xFFFB // interlinear annotation controls
-        ]
-        + Array(UInt32(0xE0000)...UInt32(0xE007F))
-        + Array(UInt32(0xE0100)...UInt32(0xE01EF))
-    )
+    private static let attributionMarkers = [
+        "claude", "anthropic", "chatgpt", "openai", "gpt", "gemini", "copilot",
+        "ai-generated", "ai generated", "generated by ai", "made by ai",
+        "written by ai", "assisted by ai", "llm"
+    ]
 }
 
 // MARK: - Registry

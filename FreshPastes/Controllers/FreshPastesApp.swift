@@ -1,7 +1,7 @@
 import AppKit
 
-/// Application entry point. Hosts the SwiftUI interface in AppKit windows so
-/// Fresh Pastes can run as a menu-bar utility with fixed-size windows.
+/// Application entry point. Runs a lightweight AppKit menu-bar utility with
+/// fixed-size windows and no SwiftUI runtime.
 @main
 struct FreshPastesApp {
     private static var retainedDelegate: AppDelegate?

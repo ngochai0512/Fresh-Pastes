@@ -1,5 +1,5 @@
 import AppKit
-import SwiftUI
+import Darwin
 
 /// Creates and owns the app's windows: the main window (General and Cleaners)
 /// and the Guide. Also drives the off-screen `--screenshot` capture path.
@@ -23,7 +23,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
             let window = makeWindow(
                 title: AppInfo.name,
                 size: Mechanics.mainWindowSize,
-                rootView: MainWindowView(model: model)
+                contentView: MainWindowView(model: model)
             )
             mainWindow = window
         }
@@ -36,13 +36,13 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     func showGuide(activate: Bool, orderFrontRegardless: Bool = false) {
         if guideWindow == nil {
-            let root = GuideView(model: model, onOpenPreferences: { [weak self] in
+            let content = GuideView(model: model, onOpenPreferences: { [weak self] in
                 self?.openPreferencesFromGuide()
             })
             let window = makeWindow(
                 title: "Guide",
                 size: Mechanics.guideWindowSize,
-                rootView: root
+                contentView: content
             )
             guideWindow = window
         }
@@ -51,7 +51,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func openPreferencesFromGuide() {
-        guideWindow?.orderOut(nil)
+        guideWindow?.close()
+        guideWindow = nil
         showMain(activate: true)
     }
 
@@ -68,14 +69,17 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
     }
 
-    private func makeWindow<Content: View>(title: String, size: CGSize, rootView: Content) -> NSWindow {
-        let hosting = NSHostingController(rootView: rootView)
-        // Keep SwiftUI's ideal size from overriding the fixed window size.
-        hosting.sizingOptions = []
+    private func makeWindow(title: String, size: CGSize, contentView: NSView) -> NSWindow {
+        contentView.frame = NSRect(origin: .zero, size: size)
+        contentView.autoresizingMask = [.width, .height]
 
-        let window = NSWindow(contentViewController: hosting)
+        let controller = NSViewController()
+        controller.view = contentView
+
+        let window = NSWindow(contentViewController: controller)
         window.title = title
         window.styleMask = [.titled, .closable, .miniaturizable]
+        window.animationBehavior = .none
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.delegate = self
@@ -87,8 +91,38 @@ final class WindowManager: NSObject, NSWindowDelegate {
     // MARK: NSWindowDelegate
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        sender.orderOut(nil)
-        return false
+        // Let AppKit finish closing first; full teardown happens in windowWillClose.
+        true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+
+        // Detach the content controller and drop our last reference so the
+        // window, controller and view tree can all deallocate now.
+        window.contentViewController = nil
+        window.contentView = nil
+        if window === mainWindow {
+            mainWindow = nil
+        }
+        if window === guideWindow {
+            guideWindow = nil
+        }
+
+        Self.releaseUnusedMemory()
+        // AppKit may hold the closing window until the current event and the next
+        // run-loop pass finish; release whatever that pass frees too.
+        DispatchQueue.main.async {
+            Self.releaseUnusedMemory()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            Self.releaseUnusedMemory()
+        }
+    }
+
+    private static func releaseUnusedMemory() {
+        autoreleasepool {}
+        _ = malloc_zone_pressure_relief(nil, 0)
     }
 
     // MARK: Geometry diagnostics (only when FRESHPASTES_DEBUG_WINDOWS=1)

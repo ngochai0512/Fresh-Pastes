@@ -1,15 +1,14 @@
 import AppKit
 
-/// Owns the menu-bar item and rebuilds its menu to reflect current preferences.
+/// Owns the menu-bar item and keeps its reusable menu in sync with preferences.
 final class StatusBarController: NSObject, NSMenuDelegate {
     private let model: AppModel
-    private weak var target: AppDelegate?
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
+    private let autoItem = NSMenuItem()
 
     init(model: AppModel, target: AppDelegate) {
         self.model = model
-        self.target = target
         self.statusItem = NSStatusBar.system.statusItem(withLength: 32)
         super.init()
 
@@ -25,59 +24,29 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             button.setAccessibilityLabel("Fresh Pastes")
         }
 
-        menu.delegate = self
         menu.autoenablesItems = false
+        menu.addItem(item(title: "Clear formatting from clipboard", action: #selector(AppDelegate.menuCleanNow(_:)), target: target))
+        menu.addItem(.separator())
+        autoItem.title = "Automatically clear formatting"
+        autoItem.action = #selector(AppDelegate.menuToggleAuto(_:))
+        autoItem.target = target
+        autoItem.isEnabled = true
+        menu.addItem(autoItem)
+        menu.addItem(item(title: "Preferences...", action: #selector(AppDelegate.menuOpenPreferences(_:)), key: ",", target: target))
+        menu.addItem(item(title: "Guide…", action: #selector(AppDelegate.menuOpenGuide(_:)), target: target))
+        menu.addItem(.separator())
+        menu.addItem(item(title: "Quit", action: #selector(AppDelegate.menuQuit(_:)), key: "q", target: target))
+
+        menu.delegate = self
         statusItem.menu = menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        rebuildMenu()
+        autoItem.state = model.autoClearEnabled ? .on : .off
     }
 
-    private func rebuildMenu() {
-        menu.removeAllItems()
-
-        menu.addItem(item(
-            title: "Clear formatting from clipboard",
-            action: #selector(AppDelegate.menuCleanNow(_:))
-        ))
-        menu.addItem(.separator())
-
-        let auto = item(
-            title: "Automatically clear formatting",
-            action: #selector(AppDelegate.menuToggleAuto(_:))
-        )
-        auto.state = model.autoClearEnabled ? .on : .off
-        menu.addItem(auto)
-
-        menu.addItem(item(
-            title: "Preferences...",
-            action: #selector(AppDelegate.menuOpenPreferences(_:)),
-            keyEquivalent: ","
-        ))
-
-        menu.addItem(item(
-            title: "Guide…",
-            action: #selector(AppDelegate.menuOpenGuide(_:))
-        ))
-
-        menu.addItem(.separator())
-
-        let quit = item(
-            title: "Quit",
-            action: #selector(AppDelegate.menuQuit(_:)),
-            keyEquivalent: "q"
-        )
-        menu.addItem(quit)
-    }
-
-    private func item(
-        title: String,
-        action: Selector,
-        keyEquivalent: String = "",
-        targetMenu: NSMenu? = nil
-    ) -> NSMenuItem {
-        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+    private func item(title: String, action: Selector, key: String = "", target: AppDelegate) -> NSMenuItem {
+        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
         menuItem.target = target
         menuItem.isEnabled = true
         return menuItem
