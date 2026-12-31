@@ -133,8 +133,8 @@ final class AppModelTests: XCTestCase {
 
         model.setCleanerEnabled(.richText, false)
         XCTAssertFalse(model.isCleanerEnabled(.richText))
-        XCTAssertEqual(model.enabledCleaners, [.trackingLinks, .aiWatermarks])
-        let withoutRichText = [CleanerID.trackingLinks.rawValue, CleanerID.aiWatermarks.rawValue]
+        XCTAssertEqual(model.enabledCleaners, Set(CleanerID.allCases).subtracting([.richText]))
+        let withoutRichText = CleanerID.allCases.filter { $0 != .richText }.map(\.rawValue)
         XCTAssertEqual(store.enabledCleaners, withoutRichText)
         XCTAssertEqual(makeStore().enabledCleaners, withoutRichText)
 
@@ -143,6 +143,34 @@ final class AppModelTests: XCTestCase {
         let canonicalOrder = CleanerID.allCases.map(\.rawValue)
         XCTAssertEqual(store.enabledCleaners, canonicalOrder)
         XCTAssertEqual(makeStore().enabledCleaners, canonicalOrder)
+    }
+
+    func testLegacyAIWatermarkPreferenceMigratesToSplitCleaners() {
+        let store = makeStore()
+        store.enabledCleaners = [
+            CleanerID.richText.rawValue,
+            CleanerID.trackingLinks.rawValue,
+            "aiWatermarks"
+        ]
+
+        let model = AppModel(store: store)
+        XCTAssertTrue(model.isCleanerEnabled(.richText))
+        XCTAssertTrue(model.isCleanerEnabled(.trackingLinks))
+        XCTAssertTrue(model.isCleanerEnabled(.invisibleUnicode))
+        XCTAssertTrue(model.isCleanerEnabled(.hiddenMarkup))
+        XCTAssertFalse(model.isCleanerEnabled(.documentMetadata))
+        let migrated: [CleanerID] = [.richText, .trackingLinks, .invisibleUnicode, .hiddenMarkup]
+        XCTAssertEqual(store.enabledCleaners, migrated.map(\.rawValue))
+    }
+
+    func testLegacyDisabledAIWatermarkLeavesSplitCleanersOff() {
+        let store = makeStore()
+        store.enabledCleaners = [CleanerID.richText.rawValue, CleanerID.trackingLinks.rawValue]
+
+        let model = AppModel(store: store)
+        XCTAssertFalse(model.isCleanerEnabled(.invisibleUnicode))
+        XCTAssertFalse(model.isCleanerEnabled(.hiddenMarkup))
+        XCTAssertFalse(model.isCleanerEnabled(.documentMetadata))
     }
 
     func testCleanNowReportsWhenCleanerIsDisabled() {

@@ -30,7 +30,11 @@ final class PreferencesStore {
     }
 
     var enabledCleaners: [String] {
-        get { defaults.stringArray(forKey: DefaultsKey.enabledCleaners) ?? CleanerID.allCases.map(\.rawValue) }
+        get {
+            let stored = defaults.stringArray(forKey: DefaultsKey.enabledCleaners)
+                ?? CleanerID.allCases.map(\.rawValue)
+            return CleanerID.migratingLegacy(stored).map(\.rawValue)
+        }
         set { defaults.set(newValue, forKey: DefaultsKey.enabledCleaners) }
     }
 }
