@@ -22,7 +22,7 @@ final class MechanicsTests: XCTestCase {
             XCTAssertGreaterThan(size.width, 0)
             XCTAssertGreaterThan(size.height, 0)
         }
-        XCTAssertEqual(Mechanics.mainWindowSize, CGSize(width: 480, height: 380))
+        XCTAssertEqual(Mechanics.mainWindowSize, CGSize(width: 480, height: 368))
         XCTAssertEqual(Mechanics.guideWindowSize, CGSize(width: 640, height: 400))
     }
 
