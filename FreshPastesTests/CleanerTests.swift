@@ -192,10 +192,26 @@ final class CleanerTests: XCTestCase {
         XCTAssertEqual(result?.automatic, false)
     }
 
+    func testRegistryChainsRichTextTrackingLinksAndWatermarks() {
+        let registry = CleanerRegistry()
+        let input = "See https://example.com/?utm_source=ai now\u{200B}"
+        let snapshot = snapshot(types: [.rtf, .string], string: input)
+        let result = registry.clean(
+            snapshot: snapshot,
+            enabled: Set(CleanerID.allCases),
+            manual: false
+        )
+        XCTAssertEqual(result?.text, "See https://example.com/ now")
+        XCTAssertEqual(result?.cleaner, .aiWatermarks)
+        XCTAssertEqual(result?.beforeFlavorCount, 2)
+        XCTAssertEqual(result?.automatic, true)
+    }
+
     // MARK: Catalogue
 
     func testCleanerCatalogueIsConsistent() {
-        XCTAssertEqual(CleanerID.allCases, [.richText])
+        XCTAssertEqual(CleanerID.allCases, [.richText, .trackingLinks, .aiWatermarks])
+        XCTAssertEqual(CleanerInfo.all.map(\.id), CleanerID.allCases)
         XCTAssertFalse(CleanerInfo.all.isEmpty)
         for info in CleanerInfo.all {
             XCTAssertFalse(info.title.isEmpty)

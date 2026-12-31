@@ -25,7 +25,7 @@ enum Mechanics {
     // MARK: Window geometry
 
     /// Fixed content size of the main window.
-    static let mainWindowSize = CGSize(width: 480, height: 340)
+    static let mainWindowSize = CGSize(width: 480, height: 380)
 
     /// Fixed content size of the Guide window.
     static let guideWindowSize = CGSize(width: 640, height: 400)

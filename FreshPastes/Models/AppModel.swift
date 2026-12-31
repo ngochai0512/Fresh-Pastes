@@ -14,9 +14,9 @@ final class PreferencesStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        // Register the app's defaults plus the cleaners enabled on first launch.
+        // Register the app's defaults plus every cleaner enabled on first launch.
         var registered = Mechanics.registeredDefaults
-        registered[DefaultsKey.enabledCleaners] = [CleanerID.richText.rawValue]
+        registered[DefaultsKey.enabledCleaners] = CleanerID.allCases.map(\.rawValue)
         defaults.register(defaults: registered)
     }
 
@@ -31,7 +31,7 @@ final class PreferencesStore {
     }
 
     var enabledCleaners: [String] {
-        get { defaults.stringArray(forKey: DefaultsKey.enabledCleaners) ?? [CleanerID.richText.rawValue] }
+        get { defaults.stringArray(forKey: DefaultsKey.enabledCleaners) ?? CleanerID.allCases.map(\.rawValue) }
         set { defaults.set(newValue, forKey: DefaultsKey.enabledCleaners) }
     }
 }
@@ -58,7 +58,7 @@ final class AppModel: ObservableObject {
         self.autoClearEnabled = store.autoClearEnabled
         self.showDockIcon = store.showDockIcon
         let ids = store.enabledCleaners.compactMap(CleanerID.init(rawValue:))
-        self.enabledCleaners = Set(ids.isEmpty ? [.richText] : ids)
+        self.enabledCleaners = Set(ids)
         self.registry = CleanerRegistry()
         self.service = ClipboardService(registry: registry)
 

@@ -30,7 +30,7 @@ final class AppModelTests: XCTestCase {
         let store = makeStore()
         XCTAssertTrue(store.autoClearEnabled)
         XCTAssertFalse(store.showDockIcon)
-        XCTAssertEqual(store.enabledCleaners, [CleanerID.richText.rawValue])
+        XCTAssertEqual(store.enabledCleaners, CleanerID.allCases.map(\.rawValue))
     }
 
     func testPreferencesRoundTrip() {
@@ -55,15 +55,18 @@ final class AppModelTests: XCTestCase {
         let model = AppModel(store: store)
         XCTAssertFalse(model.autoClearEnabled)
         XCTAssertTrue(model.showDockIcon)
-        XCTAssertEqual(model.enabledCleaners, [.richText])
-        XCTAssertTrue(model.isCleanerEnabled(.richText))
+        XCTAssertEqual(model.enabledCleaners, Set(CleanerID.allCases))
+        for id in CleanerID.allCases {
+            XCTAssertTrue(model.isCleanerEnabled(id))
+        }
     }
 
-    func testModelFallsBackToRichTextCleanerWhenStoredListIsEmpty() {
+    func testModelRespectsStoredEmptyCleanerList() {
         let store = makeStore()
         store.enabledCleaners = []
         let model = AppModel(store: store)
-        XCTAssertEqual(model.enabledCleaners, [.richText])
+        XCTAssertTrue(model.enabledCleaners.isEmpty)
+        XCTAssertFalse(model.isCleanerEnabled(.richText))
     }
 
     func testSetAutoClearPersistsValue() {
@@ -131,14 +134,16 @@ final class AppModelTests: XCTestCase {
 
         model.setCleanerEnabled(.richText, false)
         XCTAssertFalse(model.isCleanerEnabled(.richText))
-        XCTAssertTrue(model.enabledCleaners.isEmpty)
-        XCTAssertEqual(store.enabledCleaners, [])
-        XCTAssertEqual(makeStore().enabledCleaners, [])
+        XCTAssertEqual(model.enabledCleaners, [.trackingLinks, .aiWatermarks])
+        let withoutRichText = [CleanerID.trackingLinks.rawValue, CleanerID.aiWatermarks.rawValue]
+        XCTAssertEqual(store.enabledCleaners, withoutRichText)
+        XCTAssertEqual(makeStore().enabledCleaners, withoutRichText)
 
         model.setCleanerEnabled(.richText, true)
         XCTAssertTrue(model.isCleanerEnabled(.richText))
-        XCTAssertEqual(store.enabledCleaners, [CleanerID.richText.rawValue])
-        XCTAssertEqual(makeStore().enabledCleaners, [CleanerID.richText.rawValue])
+        let canonicalOrder = CleanerID.allCases.map(\.rawValue)
+        XCTAssertEqual(store.enabledCleaners, canonicalOrder)
+        XCTAssertEqual(makeStore().enabledCleaners, canonicalOrder)
     }
 
     func testCleanNowReportsWhenCleanerIsDisabled() {
