@@ -14,6 +14,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          # Fetch the tag ref explicitly instead of the raw commit SHA.
+          ref: ${{ github.ref }}
 
       - name: Show tool versions
         run: |
