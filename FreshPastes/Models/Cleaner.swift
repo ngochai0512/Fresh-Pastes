@@ -1,5 +1,31 @@
-import Foundation
 import AppKit
+import Foundation
+
+// MARK: - Cleaner catalogue
+
+enum CleanerID: String, CaseIterable, Codable, Hashable {
+    case richText
+}
+
+struct CleanerInfo: Identifiable, Hashable {
+    let id: CleanerID
+    let title: String
+    let blurb: String
+    let symbol: String
+
+    static let all: [CleanerInfo] = [
+        CleanerInfo(
+            id: .richText,
+            title: "Rich text & fonts",
+            blurb: "Turns RTF, RTFD and HTML clipboard text into clean UTF-8 plain text",
+            symbol: "textformat"
+        )
+    ]
+
+    static func info(for id: CleanerID) -> CleanerInfo {
+        all.first(where: { $0.id == id }) ?? all[0]
+    }
+}
 
 // MARK: - Clipboard snapshot
 
@@ -27,7 +53,7 @@ struct PasteboardSnapshot {
         self.htmlData = pasteboardTypes.contains(.html) ? pasteboard.data(forType: .html) : nil
     }
 
-    private init(
+    init(
         changeCount: Int,
         types: [NSPasteboard.PasteboardType],
         stringData: Data?,
@@ -79,8 +105,8 @@ struct CleanedClipboard {
 }
 
 /// One metadata cleaning rule. To add a cleaner, implement this protocol, append the
-/// cleaner to `CleanerRegistry.cleaners`, and add its catalogue entry in `Models.swift`;
-/// polling, manual cleaning, UI and persistence follow automatically.
+/// cleaner to `CleanerRegistry.cleaners`, and add its catalogue entry to
+/// `CleanerInfo.all`; polling, manual cleaning, UI and persistence follow automatically.
 protocol ClipboardCleaner {
     var id: CleanerID { get }
     func clean(_ snapshot: PasteboardSnapshot, manual: Bool) -> CleanedClipboard?
@@ -180,74 +206,5 @@ final class CleanerRegistry {
             beforeFlavorCount: snapshot.types.count,
             automatic: !manual
         )
-    }
-}
-
-// MARK: - Pasteboard service
-
-final class ClipboardService {
-    private let pasteboard = NSPasteboard.general
-    private let registry: CleanerRegistry
-    private var timer: Timer?
-
-    var isAutomaticEnabled: (() -> Bool)?
-    var enabledCleanerIDs: (() -> Set<CleanerID>)?
-    var onCleaned: ((CleanedClipboard, Bool) -> Void)?
-
-    init(registry: CleanerRegistry) {
-        self.registry = registry
-    }
-
-    /// Replaces any running timer with a repeating poll at `Mechanics.pollInterval`
-    /// plus one immediate poll.
-    func restartTimer(enabled: Bool) {
-        timer?.invalidate()
-        timer = nil
-        guard enabled else { return }
-
-        let newTimer = Timer(timeInterval: Mechanics.pollInterval, repeats: true) { [weak self] _ in
-            self?.pollAutomatic()
-        }
-        RunLoop.main.add(newTimer, forMode: .common)
-        timer = newTimer
-        pollAutomatic()
-    }
-
-    func shutdown() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    private func pollAutomatic() {
-        guard isAutomaticEnabled?() ?? false else { return }
-
-        // Every tick runs the TIFF, rich-type and string checks again. A cleaned
-        // clipboard carries only the string flavor, so later ticks stop at the
-        // rich-type guard.
-        let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
-        let enabled = enabledCleanerIDs?() ?? []
-        guard let result = registry.clean(snapshot: snapshot, enabled: enabled, manual: false) else {
-            return
-        }
-        writePlainText(result.text)
-        onCleaned?(result, true)
-    }
-
-    @discardableResult
-    func cleanNow() -> CleanedClipboard? {
-        let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
-        let enabled = enabledCleanerIDs?() ?? []
-        guard let result = registry.clean(snapshot: snapshot, enabled: enabled, manual: true) else {
-            return nil
-        }
-        writePlainText(result.text)
-        onCleaned?(result, false)
-        return result
-    }
-
-    private func writePlainText(_ text: String) {
-        pasteboard.clearContents()
-        pasteboard.declareTypes([.string], owner: nil)
-        pasteboard.setString(text, forType: .string)
     }
 }

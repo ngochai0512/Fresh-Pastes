@@ -1,33 +1,5 @@
-import Foundation
-import AppKit
-import SwiftUI
 import Combine
-
-// MARK: - Cleaner catalogue
-
-enum CleanerID: String, CaseIterable, Codable, Hashable {
-    case richText
-}
-
-struct CleanerInfo: Identifiable, Hashable {
-    let id: CleanerID
-    let title: String
-    let blurb: String
-    let symbol: String
-
-    static let all: [CleanerInfo] = [
-        CleanerInfo(
-            id: .richText,
-            title: "Rich text & fonts",
-            blurb: "Turns RTF, RTFD and HTML clipboard text into clean UTF-8 plain text",
-            symbol: "textformat"
-        )
-    ]
-
-    static func info(for id: CleanerID) -> CleanerInfo {
-        all.first(where: { $0.id == id }) ?? all[0]
-    }
-}
+import Foundation
 
 // MARK: - Preferences
 
@@ -38,9 +10,10 @@ enum DefaultsKey {
 }
 
 final class PreferencesStore {
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         // Register the app's defaults plus the cleaners enabled on first launch.
         var registered = Mechanics.registeredDefaults
         registered[DefaultsKey.enabledCleaners] = [CleanerID.richText.rawValue]
@@ -165,5 +138,4 @@ final class AppModel: ObservableObject {
             manualStatus = "Nothing to clean — plain text and images are left alone"
         }
     }
-
 }

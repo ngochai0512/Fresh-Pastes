@@ -13,10 +13,17 @@ No clipboard content is stored, logged, sent anywhere, or kept as history.
 
 ## What is here
 
-- `Package.swift` — the SwiftPM manifest, one executable target: `FreshPastes`.
-- `FreshPastes/` — the entire app in Swift: SwiftUI views plus the AppKit shell (menu-bar
-  item, `AppDelegate`, window management and the off-screen screenshot path), the pasteboard
-  cleaning engine, preferences and shared constants.
+- `Package.swift` — the SwiftPM manifest: executable target `FreshPastes` and test target
+  `FreshPastesTests`.
+- `FreshPastes/Models/` — cleaner catalogue, pasteboard snapshot, cleaning engine
+  (`Cleaner.swift`), polling service (`ClipboardService.swift`), preferences and app state
+  (`AppModel.swift`), product metadata (`AppInfo.swift`) and constants (`Mechanics.swift`).
+- `FreshPastes/Views/` — SwiftUI views: `MainWindowView.swift` (General + Cleaners) and
+  `GuideView.swift`.
+- `FreshPastes/Controllers/` — app entry (`FreshPastesApp.swift`), `AppDelegate.swift`,
+  `WindowManager.swift` and `StatusBarController.swift`.
+- `FreshPastesTests/` — XCTest suites covering cleaner rules, snapshot behavior, preferences,
+  app state, constants and metadata.
 
 This is a pure Swift package. There is no Xcode project, no build script, no third-party
 code, and no Rust or other language shims.
@@ -30,6 +37,7 @@ directly in Xcode.
 ```sh
 swift build
 swift run FreshPastes
+swift test
 ```
 
 Screenshot mode (never activates the app or takes key focus):
@@ -59,16 +67,16 @@ choose one from the menu. For development, `--show-window` opens the main window
 3. Require a plain-string flavor for automatic cleaning.
 4. Decode `data(forType: .string)` as UTF-8, clear the pasteboard, declare only `.string`,
    and write the string back.
-5. Manual **Clean Clipboard Now** can additionally derive text from RTF/RTFD/HTML via
+5. Manual **Clean Clipboard** can additionally derive text from RTF/RTFD/HTML via
    `NSAttributedString` if no string flavor was supplied, and still skips TIFF-bearing
    boards.
 
 ## Adding a cleaner
 
 Conform a type to `ClipboardCleaner`, append it to `CleanerRegistry.cleaners`, and add its
-`CleanerInfo` entry (id, title, blurb, symbol) to `CleanerInfo.all` in `Models.swift`. The
-main window lists every catalogue entry as a native toggle, and the enabled set is already
-persisted in `enabledCleaners`.
+`CleanerInfo` entry (id, title, blurb, symbol) to `CleanerInfo.all` in
+`FreshPastes/Models/Cleaner.swift`. The main window lists every catalogue entry as a native
+toggle, and the enabled set is already persisted in `enabledCleaners`.
 
 ## Main window
 
@@ -88,3 +96,10 @@ Registered defaults are `autoClearEnabled=1` and `showDockIcon=0`.
 - `README.md` — this product guide.
 - `AGENTS.md` — working agreement for contributors and AI coding agents: architecture,
   verification steps, conventions and definition of done.
+
+## Tests
+
+`swift test` runs the `FreshPastesTests` suite: cleaner rules (plain text untouched, rich
+text flattened, TIFF-bearing boards skipped, manual RTF derivation), snapshot helpers,
+preferences and app state, constants and product metadata. The suite is pure-value and needs
+no window or live UI.
