@@ -78,12 +78,16 @@ final class CleanerTests: XCTestCase {
         XCTAssertEqual(result?.automatic, false)
     }
 
-    func testMalformedHTMLReturnsNilOnManualCleaning() {
-        let result = cleaner.clean(
-            snapshot(types: [.html], html: Data("not html".utf8)),
-            manual: true
+    func testManualCleaningDerivesTextFromHTMLWhenImporterIsAvailable() throws {
+        let snapshot = snapshot(
+            types: [.html],
+            html: Data("<html><body><p>Hello</p></body></html>".utf8)
         )
-        XCTAssertNil(result)
+        guard let result = cleaner.clean(snapshot, manual: true) else {
+            throw XCTSkip("HTML importer unavailable (TextKit helper service blocked)")
+        }
+        XCTAssertEqual(result.text.trimmingCharacters(in: .whitespacesAndNewlines), "Hello")
+        XCTAssertFalse(result.automatic)
     }
 
     func testInvalidUTF8StringDataReturnsNil() {

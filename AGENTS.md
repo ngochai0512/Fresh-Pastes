@@ -188,7 +188,7 @@ var symbol: String {
 - Inject a throwaway `UserDefaults(suiteName:)` through `PreferencesStore(defaults:)` and remove the persistent domain in `tearDown`; never touch `UserDefaults.standard` in tests.
 - No windows, no live timers, no wall-clock waits beyond the short `dockCheckboxLockout` expectation, no filesystem or network. UI behavior is verified with `--screenshot`, never by adding test infrastructure that needs a window.
 - A new pure type or cleaning rule arrives with a test in the matching suite that fails before the change and passes after.
-- HTML import through `NSAttributedString` needs the TextKit helper service; keep manual-derivation assertions on RTF/RTFD data, which parse in-process.
+- HTML import through `NSAttributedString` needs the TextKit helper service; the HTML derivation test skips when that service is unavailable, and manual-derivation assertions for other formats stay on RTF/RTFD data, which parse in-process.
 - Rendering is verified with `--screenshot` and an eyeball check (fixed sizes in `Mechanics`: main window 480×368, Guide 640×400), never with pixel assertions or performance timing.
 - `--screen` screenshots must be non-empty PNGs and must not activate the app; a check that steals focus from the user is a failure.
 
