@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show tool versions
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Build
+        run: |
+          swift build --scratch-path "$RUNNER_TEMP/swift-build" \
+            -Xswiftc -warnings-as-errors
+
+      - name: Test
+        run: |
+          swift test --scratch-path "$RUNNER_TEMP/swift-build" \
+            -Xswiftc -warnings-as-errors
+
+      - name: Release build
+        run: |
+          swift build -c release --scratch-path "$RUNNER_TEMP/swift-build-release" \
+            -Xswiftc -warnings-as-errors
+
+      - name: Screenshot smoke test
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
+          BIN="$RUNNER_TEMP/swift-build/debug/FreshPastes"
+
+          capture() {
+            local name="$1"
+            shift
+            "$BIN" "$@" &
+            local pid=$!
+            for _ in $(seq 1 30); do
+              kill -0 "$pid" 2>/dev/null || break
+              sleep 1
+            done
+            if kill -0 "$pid" 2>/dev/null; then
+              kill "$pid" 2>/dev/null || true
+              echo "error: screenshot '$name' timed out" >&2
+              exit 1
+            fi
+            test -s "$RUNNER_TEMP/shots/$name.png"
+          }
+
+          capture main --screenshot "$RUNNER_TEMP/shots/main.png"
+          capture guide --screen guide --screenshot "$RUNNER_TEMP/shots/guide.png"
+          ls -lh "$RUNNER_TEMP/shots"

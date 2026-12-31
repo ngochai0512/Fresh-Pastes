@@ -118,3 +118,16 @@ manual RTF derivation), tracking-link stripping, hidden AI-attribution comment a
 invisible-watermark removal with emoji and non-Latin joiner preservation, registry
 chaining, snapshot helpers, preferences and app state, constants and product metadata. The
 suite is pure-value and needs no window or live UI.
+
+## CI and releases
+
+GitHub Actions runs on every push to `main` and pull request:
+
+- `CI` (`.github/workflows/ci.yml`) builds with warnings as errors, runs `swift test`, does
+  a release build, and smoke-tests the `--screenshot` path for the main window and Guide.
+
+Pushing a version tag (`v*`, e.g. `v1.0.0`) runs `Release` (`.github/workflows/release.yml`),
+which tests, builds the release executable, signs it ad-hoc, packages
+`FreshPastes-<tag>-macOS-<arch>.tar.gz` with a SHA-256 checksum, and publishes a GitHub
+Release. Tags containing `beta` (e.g. `v1.1.0-beta.1`) are published as pre-releases. The
+release is unsigned and unnotarized, and there is no `.app` bundle.
