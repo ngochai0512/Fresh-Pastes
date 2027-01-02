@@ -17,9 +17,13 @@ No clipboard content is stored, logged, sent anywhere, or kept as history.
 
 - `Package.swift` — the SwiftPM manifest: executable target `FreshPastes` and test target
   `FreshPastesTests`.
-- `FreshPastes/Models/` — cleaner catalogue, pasteboard snapshot, cleaning engine
-  (`Cleaner.swift`), polling service (`ClipboardService.swift`), preferences and app state
-  (`AppModel.swift`), product metadata (`AppInfo.swift`) and constants (`Mechanics.swift`).
+- `FreshPastes/Models/` — cleaning contract, catalogue and registry (`Cleaner.swift`),
+  pasteboard snapshot (`PasteboardSnapshot.swift`), one file per cleaner
+  (`RichTextCleaner.swift`, `TrackingLinksCleaner.swift`, `InvisibleUnicodeCleaner.swift`,
+  `HiddenMarkupCleaner.swift`, `DocumentMetadataCleaner.swift`), shared regex/range helpers
+  (`CleanerSupport.swift`), polling service (`ClipboardService.swift`), preferences and app
+  state (`AppModel.swift`), product metadata (`AppInfo.swift`) and constants
+  (`Mechanics.swift`).
 - `FreshPastes/Views/` — native AppKit views: `MainWindowView.swift` (General + Cleaners)
   and `GuideView.swift`.
 - `FreshPastes/Controllers/` — app entry (`FreshPastesApp.swift`), `AppDelegate.swift`,
@@ -102,11 +106,14 @@ for those saved preference sets and on for fresh installs.
 
 ## Adding a cleaner
 
-Conform a type to `ClipboardCleaner`, append it to `CleanerRegistry.cleaners`, and add its
-`CleanerInfo` entry (id, title, blurb, symbol) to `CleanerInfo.all` in
-`FreshPastes/Models/Cleaner.swift`. The main window lists every catalogue entry as a native
-toggle, the enabled set is persisted in `enabledCleaners`, and new installs enable every
-cleaner in `CleanerID.allCases`. Add tests for the new cleaner in `FreshPastesTests/`.
+Conform a type to `ClipboardCleaner` in its own `FreshPastes/Models/<Name>Cleaner.swift`,
+append it to `CleanerRegistry.cleaners`, and add its `CleanerInfo` entry (id, title, blurb,
+symbol) to `CleanerInfo.all` in `FreshPastes/Models/Cleaner.swift`. Plain-text cleaners can
+reuse `cleaningPlainText(_:manual:using:)` from the protocol extension, and regex-based
+cleaners can use the `CleanerSupport` helpers. The main window lists every catalogue entry
+as a native toggle, the enabled set is persisted in `enabledCleaners`, and new installs
+enable every cleaner in `CleanerID.allCases`. Add tests for the new cleaner in
+`FreshPastesTests/`.
 
 ## Main window
 
