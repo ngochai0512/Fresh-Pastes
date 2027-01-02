@@ -5,7 +5,7 @@ import Foundation
 
 /// Polls the general pasteboard on a timer and asks the registry to clean it.
 final class ClipboardService {
-    private let pasteboard = NSPasteboard.general
+	private let pasteboard = NSPasteboard.general
     private let registry: CleanerRegistry
     private var timer: Timer?
     private var lastChangeCount: Int?
