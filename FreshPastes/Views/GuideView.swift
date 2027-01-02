@@ -43,7 +43,7 @@ final class GuideView: NSView {
             target: self,
             action: #selector(openPreferencesClicked(_:))
         )
-        openButton.bezelStyle = .rounded
+        openButton.bezelStyle = .push
         openButton.keyEquivalent = "\r"
         openButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(openButton)
@@ -82,7 +82,7 @@ final class GuideView: NSView {
             target: self,
             action: #selector(cleanNowClicked(_:))
         )
-        cleanButton.bezelStyle = .rounded
+        cleanButton.bezelStyle = .push
         cleanButton.setContentHuggingPriority(.required, for: .horizontal)
 
         statusLabel.font = .systemFont(ofSize: 13)

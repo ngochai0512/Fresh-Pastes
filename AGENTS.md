@@ -174,7 +174,7 @@ var symbol: String {
 - **Magic numbers:** name them in `Mechanics` (timings, sizes, defaults) or derive them from `AppInfo` (product strings). A literal is acceptable only where the surrounding expression is the definition.
 - **Accessibility:** prefer native controls so labels, roles and keyboard focus come from the system. Keep accessibility labels on icon-only controls (the status item), hide decorative symbols with `.accessibilityHidden(true)`, and never rely on color alone.
 - **UI text:** user-facing copy is product copy — don't "improve" wording unprompted; flag inaccuracies instead. Keep the product name **Fresh Pastes** and neutral copy in every new string. No promotional, cross-marketing or "coming soon" copy.
-- **API currency:** do not use deprecated or soon-to-be-deprecated APIs. Prefer current alternatives; check the symbol against macOS 13 availability.
+- **API currency:** do not use deprecated or soon-to-be-deprecated (`API_TO_BE_DEPRECATED`) APIs. Prefer current alternatives; check the symbol against macOS 13 availability. Use `NSApp.activate()` on macOS 14+ and keep `activate(ignoringOtherApps:)` only in the macOS 13 fallback in `WindowManager.present`; use `NSButton.bezelStyle = .push`, not `.rounded`.
 
 ## 7. Error Handling
 

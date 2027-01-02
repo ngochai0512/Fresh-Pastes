@@ -60,7 +60,12 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     private func present(_ window: NSWindow, activate: Bool, orderFrontRegardless: Bool) {
         if activate {
-            NSApp.activate(ignoringOtherApps: true)
+            // macOS 14 replaced activateIgnoringOtherApps: with cooperative activate().
+            if #available(macOS 14.0, *) {
+                NSApp.activate()
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+            }
             window.makeKeyAndOrderFront(nil)
         } else if orderFrontRegardless {
             window.orderFrontRegardless()

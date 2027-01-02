@@ -76,7 +76,7 @@ final class MainWindowView: NSView {
             target: self,
             action: #selector(cleanNowClicked(_:))
         )
-        cleanButton.bezelStyle = .rounded
+        cleanButton.bezelStyle = .push
         cleanButton.controlSize = .large
         addFullWidth(makeRow(title: "Clipboard", subtitle: nil, trailing: cleanButton), to: stack)
     }
