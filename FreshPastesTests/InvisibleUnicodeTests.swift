@@ -83,8 +83,23 @@ final class InvisibleUnicodeTests: XCTestCase {
         XCTAssertEqual(clean(heart), heart)
     }
 
-    func testKeepsKeycapSequence() {
+    func testKeepsKeycapSequences() {
         XCTAssertEqual(clean("1️⃣"), "1️⃣")
+        XCTAssertEqual(clean("#️⃣"), "#️⃣")
+        XCTAssertEqual(clean("*️⃣"), "*️⃣")
+    }
+
+    func testRemovesJoinersAndVariationSelectorsAfterDigits() {
+        XCTAssertEqual(clean("1\u{200D}2"), "12")
+        XCTAssertEqual(clean("1\u{FE0F}2"), "12")
+        XCTAssertEqual(clean("#\u{200D}2"), "#2")
+        XCTAssertEqual(clean("1\u{200D}a"), "1a")
+    }
+
+    func testNormalizesNarrowNoBreakSpaceToRegularSpace() {
+        XCTAssertEqual(clean("Hello\u{202F}world"), "Hello world")
+        XCTAssertEqual(clean("100\u{202F}km"), "100 km")
+        XCTAssertEqual(clean("Bonjour\u{202F}!"), "Bonjour !")
     }
 
     func testKeepsSubdivisionFlags() {
@@ -104,16 +119,30 @@ final class InvisibleUnicodeTests: XCTestCase {
         XCTAssertEqual(clean("A\u{FE0F}B"), "AB")
     }
 
-    func testKeepsZWNJBetweenNonLatinLetters() {
+    func testKeepsZWNJBetweenArabicLetters() {
         let word = "می\u{200C}خواهم"
         XCTAssertEqual(clean(word), word)
     }
 
-    func testRemovesZWNJBetweenLatinLetters() {
-        XCTAssertEqual(clean("foo\u{200C}bar"), "foobar")
+    func testKeepsZWJBetweenArabicLetters() {
+        let word = "ب\u{200D}ا"
+        XCTAssertEqual(clean(word), word)
     }
 
-    func testRemovesZWJThatIsNotBetweenEmoji() {
+    func testRemovesZWNJBetweenLatinLettersIncludingVietnamese() {
+        XCTAssertEqual(clean("foo\u{200C}bar"), "foobar")
+        XCTAssertEqual(clean("ế\u{200C}n"), "ến")
+        XCTAssertEqual(clean("café\u{200C}au"), "caféau")
+    }
+
+    func testKeepsJoinersInIndicConjuncts() {
+        let withZWJ = "क्\u{200D}ष"
+        let withZWNJ = "क्\u{200C}ष"
+        XCTAssertEqual(clean(withZWJ), withZWJ)
+        XCTAssertEqual(clean(withZWNJ), withZWNJ)
+    }
+
+    func testRemovesZWJThatIsNotBetweenEmojiOrScriptLetters() {
         XCTAssertEqual(clean("a\u{200D}b"), "ab")
         XCTAssertEqual(clean("👨\u{200D}abc"), "👨abc")
     }

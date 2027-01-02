@@ -13,6 +13,8 @@ runtime loaded, so windows open light and their memory is released when closed.
 
 No clipboard content is stored, logged, sent anywhere, or kept as history.
 
+This app is in early stages of development, therefore there will be a lot of bugs. Use with caution. Do not try on your main machine.
+
 ## What is here
 
 - `Package.swift` — the SwiftPM manifest: executable target `FreshPastes` and test target
@@ -81,24 +83,32 @@ enabled by default:
    and the fragment. Empty queries lose their `?`.
 3. **Invisible Unicode** (`InvisibleUnicodeCleaner`) — strips zero-width controls, word
    joiners, BOM, soft hyphen, bidi controls, invisible operators, fillers, tag characters,
-   variation selectors and unassigned default-ignorable code points. Zero-width joiners
-   stay inside emoji sequences (including sequences with a variation selector before the
-   joiner), non-joiner stays between non-Latin letters, emoji/text variation selectors stay
-   after emoji, the three subdivision flags keep their tag sequences, and Mongolian free
-   variation selectors stay after Mongolian letters. Semantic format controls such as
-   Arabic signs, Egyptian hieroglyph controls, shorthand controls and musical format
-   controls are left alone.
-4. **Document metadata** (`DocumentMetadataCleaner`) — removes HTML `<meta>`, `<link>` and
-   `<base>` tags, JSON-LD (`application/ld+json`) script blocks, and YAML (`---`) or TOML
-   (`+++`) front matter at the very start of Markdown when it contains a key-value line.
-   Horizontal rules and front matter lookalikes without keys are kept.
+   variation selectors and unassigned default-ignorable code points, and normalizes
+   `U+202F` narrow no-break spaces to regular spaces. Joiners stay only in legitimate
+   contexts: emoji ZWJ sequences (including a variation selector before the joiner),
+   Arabic-script and Indic letter/mark pairs (covering Persian ZWNJ and Indic conjuncts),
+   keycap offset selectors (`FE0F` before `U+20E3`), emoji variation selectors after real
+   emoji bases, the three subdivision flag tag sequences, and Mongolian free variation
+   selectors after Mongolian letters. Joiners after digits, ASCII keycap bases outside a
+   real keycap, and Latin-script letters (including Vietnamese) are removed. Semantic
+   format controls such as Arabic signs, Egyptian hieroglyph controls, shorthand controls
+   and musical format controls are left alone.
+4. **Document metadata** (`DocumentMetadataCleaner`) — removes lowercase HTML `<meta>`,
+   `<link>` and `<base>` tags, JSON-LD (`application/ld+json`) script blocks, and YAML
+   (`---`) or TOML (`+++`) front matter at the very start of Markdown when it contains a
+   key-value line. HTML metadata is removed only when the text looks like an HTML document
+   (`<!DOCTYPE html>`, `<html>`, `<head>` or `<body>`), so JSX components such as `<Link>`
+   and code snippets are left alone. Horizontal rules and front matter lookalikes without
+   keys are kept.
 5. **Hidden markup & comments** (`HiddenMarkupCleaner`) — removes HTML (`<!-- … -->`), JSX
    (`{/* … */}`) and Markdown reference (`[//]: # (…)`, `[comment]: # (…)`, `[//]: <> (…)`)
-   comments, non-rendered `<script>`, `<style>`, `<template>` and `<noscript>` blocks, and
-   elements hidden by a `hidden` attribute, `type="hidden"` on an input, or inline styles
-   such as `display:none`, `visibility:hidden`, `opacity:0`, `font-size:0` and
-   `mso-hide:all`. Ordinary HTML comments are removed too, not only AI attribution
-   comments. `aria-hidden` and `data-hidden` do not count as visual hiding.
+   comments. In text that looks like an HTML document it also removes non-rendered
+   lowercase `<script>`, `<style>`, `<template>` and `<noscript>` blocks, and elements
+   hidden by a `hidden` attribute, `type="hidden"` on an input, or inline styles such as
+   `display:none`, `visibility:hidden`, `opacity:0`, `font-size:0` and `mso-hide:all`.
+   Script blocks and hidden elements in JSX/code snippets are preserved. Ordinary HTML
+   comments are removed too, not only AI attribution comments. `aria-hidden` and
+   `data-hidden` do not count as visual hiding.
 
 Cleaners saved by older releases under the retired `aiWatermarks` ID are migrated to
 **Invisible Unicode** and **Hidden markup & comments**; **Document metadata** starts off
@@ -136,14 +146,15 @@ Registered defaults are `autoClearEnabled=1` and `showDockIcon=0`.
 
 ## Tests
 
-`swift test` runs the `FreshPastesTests` suite (100 cases, with one HTML-importer test
+`swift test` runs the `FreshPastesTests` suite (109 cases, with one HTML-importer test
 skipped when the TextKit helper service is unavailable): cleaner rules (rich text
 flattened, plain text untouched by the rich-text cleaner, TIFF-bearing boards skipped,
 manual RTF derivation), tracking-link stripping, Invisible Unicode removal with emoji,
-flag, Mongolian and non-Latin joiner preservation, hidden-comment and hidden-element
-removal, document-metadata removal, legacy preference migration, registry chaining,
-snapshot helpers, preferences and app state, constants and product metadata. The suite is
-pure-value and needs no window or live UI.
+flag, Mongolian, Arabic and Indic joiner preservation, Vietnamese/Latin joiner stripping,
+keycap and digit handling, U+202F normalization, code-safe JSX/HTML handling,
+hidden-comment and hidden-element removal, document-metadata removal, legacy preference
+migration, registry chaining, snapshot helpers, preferences and app state, constants and
+product metadata. The suite is pure-value and needs no window or live UI.
 
 ## CI and releases
 

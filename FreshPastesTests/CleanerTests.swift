@@ -199,14 +199,20 @@ final class CleanerTests: XCTestCase {
 
     func testRegistryChainsAllCleaners() {
         let registry = CleanerRegistry()
-        let input = "See https://example.com/?utm_source=ai now\u{200B}<meta name=\"x\"><!-- hidden -->"
+        let document = "<!DOCTYPE html><html><head><meta name=\"x\"></head><body>"
+            + "See https://example.com/?utm_source=ai now\u{200B}<!-- hidden -->"
+            + "</body></html>"
+        let input = "---\ntitle: Notes\n---\n\(document)"
         let snapshot = snapshot(types: [.rtf, .string], string: input)
         let result = registry.clean(
             snapshot: snapshot,
             enabled: Set(CleanerID.allCases),
             manual: false
         )
-        XCTAssertEqual(result?.text, "See https://example.com/ now")
+        let expected = "<!DOCTYPE html><html><head></head><body>"
+            + "See https://example.com/ now"
+            + "</body></html>"
+        XCTAssertEqual(result?.text, expected)
         XCTAssertEqual(result?.cleaner, .hiddenMarkup)
         XCTAssertEqual(result?.beforeFlavorCount, 2)
         XCTAssertEqual(result?.automatic, true)
@@ -214,15 +220,30 @@ final class CleanerTests: XCTestCase {
 
     func testRegistryLetsInvisibleCleanerExposeHiddenMarkup() {
         let registry = CleanerRegistry()
-        let input = "A<span style=\"display:no\u{200B}ne\">secret</span>B"
+        let input = "<!DOCTYPE html><html><body>"
+            + "A<span style=\"display:no\u{200B}ne\">secret</span>B"
+            + "</body></html>"
         let snapshot = snapshot(types: [.string], string: input)
         let result = registry.clean(
             snapshot: snapshot,
             enabled: [.invisibleUnicode, .hiddenMarkup],
             manual: true
         )
-        XCTAssertEqual(result?.text, "AB")
+        XCTAssertEqual(result?.text, "<!DOCTYPE html><html><body>AB</body></html>")
         XCTAssertEqual(result?.cleaner, .hiddenMarkup)
+    }
+
+    func testRegistryLeavesJSXCodeSnippetsAlone() {
+        let registry = CleanerRegistry()
+        let input = "<nav><Link to=\"/home\">Home</Link></nav>\n"
+            + "export default () => <div><script>alert('x')</script></div>"
+        let snapshot = snapshot(types: [.string], string: input)
+        let result = registry.clean(
+            snapshot: snapshot,
+            enabled: Set(CleanerID.allCases),
+            manual: true
+        )
+        XCTAssertNil(result)
     }
 
     // MARK: Catalogue

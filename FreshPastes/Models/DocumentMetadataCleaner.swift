@@ -33,9 +33,10 @@ struct DocumentMetadataCleaner: ClipboardCleaner {
         return text
     }
 
-    /// Removes HTML meta, link and base tags plus JSON-LD script blocks.
+    /// Removes HTML meta, link and base tags plus JSON-LD script blocks, but only
+    /// from text that looks like an HTML document so JSX components stay intact.
     static func removingHTMLMetadata(from text: String) -> String {
-        guard text.contains("<") else { return text }
+        guard CleanerSupport.looksLikeHTMLDocument(text) else { return text }
         let ranges = htmlMetadataRegexes.flatMap { pattern in
             pattern.allMatches(in: text).map(\.range)
         }
@@ -83,11 +84,12 @@ struct DocumentMetadataCleaner: ClipboardCleaner {
         "(?m)^[ \\t]*[A-Za-z0-9_.-]+[ \\t]*="
     ], options: [])
 
-    /// Document-level HTML tags and JSON-LD script blocks.
+    /// Lowercase document-level HTML tags and JSON-LD blocks. Uppercase tags are
+    /// left alone so JSX components such as `<Link>` are not mistaken for HTML.
     private static let htmlMetadataRegexes = CleanerSupport.regexes([
-        "(?is)<meta\\b[^>]*>",
-        "(?is)<link\\b[^>]*>",
-        "(?is)<base\\b[^>]*>",
-        "(?is)<script\\b(?=[^>]*\\btype\\s*=\\s*[\"']?application/ld\\+json[\"']?)[^>]*>.*?</script\\s*>"
+        "(?s)<meta\\b[^>]*>",
+        "(?s)<link\\b[^>]*>",
+        "(?s)<base\\b[^>]*>",
+        "(?s)<script\\b(?=[^>]*\\b(?i:type)\\s*=\\s*[\"']?(?i:application/ld\\+json)[\"']?)[^>]*>.*?</script\\s*>"
     ])
 }

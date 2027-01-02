@@ -9,6 +9,10 @@ final class HiddenMarkupTests: XCTestCase {
         HiddenMarkupCleaner.cleaning(text)
     }
 
+    private func html(_ body: String) -> String {
+        "<!DOCTYPE html><html><body>\(body)</body></html>"
+    }
+
     private func snapshot(
         types: [NSPasteboard.PasteboardType] = [.string],
         string: String,
@@ -55,63 +59,88 @@ final class HiddenMarkupTests: XCTestCase {
 
     // MARK: Non-rendered HTML blocks
 
-    func testRemovesScriptStyleTemplateAndNoscriptBlocks() {
-        XCTAssertEqual(clean("Before<script>alert('x')</script>After"), "BeforeAfter")
-        XCTAssertEqual(clean("<style>.hidden{display:none}</style>Keep"), "Keep")
-        XCTAssertEqual(clean("<template><p>secret</p></template>Shown"), "Shown")
-        XCTAssertEqual(clean("<noscript>Enable JS</noscript>Body"), "Body")
-        XCTAssertEqual(clean("A<script src=\"app.js\" />B"), "AB")
+    func testRemovesScriptStyleTemplateAndNoscriptBlocksInHTMLDocuments() {
+        XCTAssertEqual(clean(html("Before<script>alert('x')</script>After")), html("BeforeAfter"))
+        XCTAssertEqual(clean(html("<style>.hidden{display:none}</style>Keep")), html("Keep"))
+        XCTAssertEqual(clean(html("<template><p>secret</p></template>Shown")), html("Shown"))
+        XCTAssertEqual(clean(html("<noscript>Enable JS</noscript>Body")), html("Body"))
+        XCTAssertEqual(clean(html("A<script src=\"app.js\" />B")), html("AB"))
+    }
+
+    func testKeepsScriptsAndLowercaseTagsInCodeSnippets() {
+        let snippet = "export default function Page(){return <div><script>console.log('x')</script>Hello</div>}"
+        XCTAssertEqual(clean(snippet), snippet)
+        XCTAssertNil(cleaner.clean(snapshot(string: snippet), manual: false))
+
+        let link = "const stylesheet = <link rel=\"stylesheet\" href=\"app.css\" />"
+        XCTAssertEqual(clean(link), link)
+
+        let header = "export default () => <header><script>track()</script></header>"
+        XCTAssertEqual(clean(header), header)
+    }
+
+    func testKeepsJSXComponents() {
+        let link = "<nav><Link to=\"/home\">Home</Link></nav>"
+        XCTAssertEqual(clean(link), link)
+        let scriptComponent = "export default () => <Script src=\"analytics.js\" />"
+        XCTAssertEqual(clean(scriptComponent), scriptComponent)
     }
 
     // MARK: Hidden elements
 
     func testRemovesElementsWithHiddenAttribute() {
-        XCTAssertEqual(clean("A<span hidden>secret</span>B"), "AB")
-        XCTAssertEqual(clean("A<SPAN HIDDEN>secret</SPAN>B"), "AB")
-        XCTAssertEqual(clean("A<div hidden=\"hidden\">secret</div>B"), "AB")
+        XCTAssertEqual(clean(html("A<span hidden>secret</span>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<SPAN HIDDEN>secret</SPAN>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<div hidden=\"hidden\">secret</div>B")), html("AB"))
     }
 
     func testRemovesElementsHiddenByInlineStyle() {
-        XCTAssertEqual(clean("A<div style=\"display: none;\">secret</div>B"), "AB")
-        XCTAssertEqual(clean("A<p style='color: red; visibility: hidden'>secret</p>B"), "AB")
-        XCTAssertEqual(clean("A<span style=\"opacity: 0\">secret</span>B"), "AB")
-        XCTAssertEqual(clean("A<span style=\"font-size:0px\">secret</span>B"), "AB")
-        XCTAssertEqual(clean("A<p style=\"mso-hide: all\">secret</p>B"), "AB")
+        XCTAssertEqual(clean(html("A<div style=\"display: none;\">secret</div>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<p style='color: red; visibility: hidden'>secret</p>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<span style=\"opacity: 0\">secret</span>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<span style=\"font-size:0px\">secret</span>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<p style=\"mso-hide: all\">secret</p>B")), html("AB"))
     }
 
     func testRemovesHiddenVoidAndInputElements() {
-        XCTAssertEqual(clean("A<img src=\"x\" hidden>B"), "AB")
-        XCTAssertEqual(clean("A<input type=\"hidden\" name=\"token\">B"), "AB")
-        XCTAssertEqual(clean("A<input type=hidden>B"), "AB")
+        XCTAssertEqual(clean(html("A<img src=\"x\" hidden>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<input type=\"hidden\" name=\"token\">B")), html("AB"))
+        XCTAssertEqual(clean(html("A<input type=hidden>B")), html("AB"))
     }
 
     func testKeepsElementsThatAreOnlyAccessibilityHidden() {
-        let span = "A<span aria-hidden=\"true\">visible</span>B"
+        let span = html("A<span aria-hidden=\"true\">visible</span>B")
         XCTAssertEqual(clean(span), span)
-        let div = "A<div data-hidden=\"true\">visible</div>B"
+        let div = html("A<div data-hidden=\"true\">visible</div>B")
         XCTAssertEqual(clean(div), div)
-        let translucent = "A<span style=\"opacity: 0.5\">visible</span>B"
+        let translucent = html("A<span style=\"opacity: 0.5\">visible</span>B")
         XCTAssertEqual(clean(translucent), translucent)
-        let title = "A<div title=\"not hidden \">visible</div>B"
+        let title = html("A<div title=\"not hidden \">visible</div>B")
         XCTAssertEqual(clean(title), title)
-        let dataStyle = "A<div data-style=\"display:none\">visible</div>B"
+        let dataStyle = html("A<div data-style=\"display:none\">visible</div>B")
         XCTAssertEqual(clean(dataStyle), dataStyle)
-        let inputTitle = "A<input title=\"type=hidden\">B"
+        let inputTitle = html("A<input title=\"type=hidden\">B")
         XCTAssertEqual(clean(inputTitle), inputTitle)
     }
 
     func testHandlesNestedHiddenElements() {
-        XCTAssertEqual(clean("A<div hidden><div>inner</div>tail</div>B"), "AB")
-        XCTAssertEqual(clean("A<div><span hidden>x</span>keep</div>B"), "A<div>keep</div>B")
-        XCTAssertEqual(clean("A<span hidden>1</span>B<span hidden>2</span>C"), "ABC")
+        XCTAssertEqual(clean(html("A<div hidden><div>inner</div>tail</div>B")), html("AB"))
+        XCTAssertEqual(clean(html("A<div><span hidden>x</span>keep</div>B")), html("A<div>keep</div>B"))
+        XCTAssertEqual(clean(html("A<span hidden>1</span>B<span hidden>2</span>C")), html("ABC"))
+    }
+
+    func testKeepsHiddenElementsInCodeSnippets() {
+        let snippet = "return <div><span hidden>still code</span></div>"
+        XCTAssertEqual(clean(snippet), snippet)
     }
 
     func testUnclosedHiddenTagKeepsFollowingText() {
-        XCTAssertEqual(clean("A<span hidden>text"), "Atext")
+        let text = "<!DOCTYPE html><html><body>A<span hidden>text"
+        XCTAssertEqual(clean(text), "<!DOCTYPE html><html><body>Atext")
     }
 
     func testKeepsOrdinaryHTML() {
-        let text = "A<div class=\"note\">Hello</div>B"
+        let text = html("A<div class=\"note\">Hello</div>B")
         XCTAssertEqual(clean(text), text)
         XCTAssertNil(cleaner.clean(snapshot(string: text), manual: false))
     }

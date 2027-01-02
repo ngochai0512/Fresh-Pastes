@@ -14,8 +14,9 @@ struct HiddenMarkupCleaner: ClipboardCleaner {
         removingHiddenMarkup(from: text)
     }
 
-    /// Removes non-rendered HTML blocks first, then comments, then elements whose
-    /// `hidden` attribute, hidden input type or inline style makes them invisible.
+    /// Removes comments everywhere, then removes non-rendered HTML blocks and
+    /// hidden elements only when the text looks like an HTML document rather than
+    /// JSX or another code snippet.
     static func removingHiddenMarkup(from text: String) -> String {
         guard text.contains("<")
             || (text.contains("{") && text.contains("/*"))
@@ -24,9 +25,10 @@ struct HiddenMarkupCleaner: ClipboardCleaner {
             return text
         }
 
-        let withoutBlocks = removingMatches(of: rawBlockRegexes, from: text)
+        let isHTMLDocument = CleanerSupport.looksLikeHTMLDocument(text)
+        let withoutBlocks = isHTMLDocument ? removingMatches(of: rawBlockRegexes, from: text) : text
         let withoutComments = removingMatches(of: commentRegexes, from: withoutBlocks)
-        return removingHiddenElements(from: withoutComments)
+        return isHTMLDocument ? removingHiddenElements(from: withoutComments) : withoutComments
     }
 
     /// Removes all matches of the given patterns, merging overlapping ranges.
@@ -177,10 +179,11 @@ struct HiddenMarkupCleaner: ClipboardCleaner {
         "link", "meta", "param", "source", "track", "wbr"
     ]
 
-    /// Raw-text blocks whose contents are not rendered as ordinary page text.
+    /// Lowercase raw-text blocks whose contents are not rendered as ordinary page
+    /// text; uppercase JSX components such as `<Script>` are left alone.
     private static let rawBlockRegexes = CleanerSupport.regexes([
-        "(?is)<(script|style|template|noscript)\\b[^>]*>.*?</\\1\\s*>",
-        "(?is)<(?:script|style|template|noscript)\\b[^>]*/>"
+        "(?s)<(script|style|template|noscript)\\b[^>]*>.*?</\\1\\s*>",
+        "(?s)<(?:script|style|template|noscript)\\b[^>]*/>"
     ])
 
     /// HTML, JSX and Markdown reference-style comments.

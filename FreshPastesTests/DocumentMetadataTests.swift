@@ -9,6 +9,10 @@ final class DocumentMetadataTests: XCTestCase {
         DocumentMetadataCleaner.cleaning(text)
     }
 
+    private func document(head: String = "", body: String = "") -> String {
+        "<!DOCTYPE html><html><head>\(head)</head><body>\(body)</body></html>"
+    }
+
     private func snapshot(
         types: [NSPasteboard.PasteboardType] = [.string],
         string: String,
@@ -29,37 +33,49 @@ final class DocumentMetadataTests: XCTestCase {
     // MARK: HTML metadata
 
     func testRemovesMetaTags() {
-        let html = "<head><meta name=\"author\" content=\"Jane Doe\"><title>Page</title></head>"
-        XCTAssertEqual(clean(html), "<head><title>Page</title></head>")
+        let head = "<meta name=\"author\" content=\"Jane Doe\"><title>Page</title>"
+        XCTAssertEqual(clean(document(head: head)), document(head: "<title>Page</title>"))
         XCTAssertEqual(
-            clean("A<META charset=\"utf-8\" />B"),
-            "AB"
+            clean(document(head: "<meta charset=\"utf-8\" />")),
+            document()
         )
         XCTAssertEqual(
-            clean("A<meta\n name=\"description\"\n content=\"Summary\">B"),
-            "AB"
+            clean(document(head: "<meta\n name=\"description\"\n content=\"Summary\">")),
+            document()
         )
     }
 
     func testRemovesLinkAndBaseTags() {
         XCTAssertEqual(
-            clean("A<link rel=\"canonical\" href=\"https://example.com/article\">B"),
-            "AB"
+            clean(document(head: "<link rel=\"canonical\" href=\"https://example.com/article\">")),
+            document()
         )
-        XCTAssertEqual(clean("A<base href=\"https://example.com/\">B"), "AB")
+        XCTAssertEqual(clean(document(head: "<base href=\"https://example.com/\">")), document())
     }
 
     func testRemovesJSONLDBlocksButKeepsOrdinaryScripts() {
-        let jsonLD = "A<script type=\"application/ld+json\">\n{\"@type\":\"Article\"}\n</script>B"
-        XCTAssertEqual(clean(jsonLD), "AB")
+        let jsonLD = document(head: "<script type=\"application/ld+json\">\n{\"@type\":\"Article\"}\n</script>")
+        XCTAssertEqual(clean(jsonLD), document())
 
-        let singleQuoted = "A<script type='application/ld+json'>{\"@type\":\"Thing\"}</script>B"
-        XCTAssertEqual(clean(singleQuoted), "AB")
+        let singleQuoted = document(head: "<script type='application/ld+json'>{\"@type\":\"Thing\"}</script>")
+        XCTAssertEqual(clean(singleQuoted), document())
 
-        let ordinary = "A<script src=\"app.js\"></script>B"
+        let ordinary = document(head: "<script src=\"app.js\"></script>")
         XCTAssertEqual(clean(ordinary), ordinary)
-        let otherType = "A<script type=\"text/javascript\">x</script>B"
+        let otherType = document(head: "<script type=\"text/javascript\">x</script>")
         XCTAssertEqual(clean(otherType), otherType)
+    }
+
+    func testKeepsJSXComponentsAndCodeSnippets() {
+        let linkComponent = "<nav><Link to=\"/home\">Home</Link></nav>"
+        XCTAssertEqual(clean(linkComponent), linkComponent)
+        XCTAssertNil(cleaner.clean(snapshot(string: linkComponent), manual: false))
+
+        let lowercaseCode = "const head = <link rel=\"stylesheet\" href=\"app.css\" />"
+        XCTAssertEqual(clean(lowercaseCode), lowercaseCode)
+
+        let metaComponent = "const page = <><Meta name=\"author\" content=\"Jane\" /><Base href=\"/\" /></>"
+        XCTAssertEqual(clean(metaComponent), metaComponent)
     }
 
     func testKeepsDocumentBody() {
@@ -100,18 +116,17 @@ final class DocumentMetadataTests: XCTestCase {
     }
 
     func testCleaningCombinesFrontMatterAndHTMLMetadata() {
-        let text = "---\ntitle: Hello\n---\n<meta name=\"author\" content=\"Jane\"><p>Hi</p>"
-        XCTAssertEqual(clean(text), "<p>Hi</p>")
+        let html = document(head: "<meta name=\"author\" content=\"Jane\">", body: "<p>Hi</p>")
+        let text = "---\ntitle: Hello\n---\n\(html)"
+        XCTAssertEqual(clean(text), document(body: "<p>Hi</p>"))
     }
 
     // MARK: Snapshot handling
 
     func testCleanRemovesDocumentMetadataWithCleanerID() {
-        let result = cleaner.clean(
-            snapshot(string: "<meta name=\"author\" content=\"Jane\">Hello"),
-            manual: true
-        )
-        XCTAssertEqual(result?.text, "Hello")
+        let html = document(head: "<meta name=\"author\" content=\"Jane\">", body: "Hello")
+        let result = cleaner.clean(snapshot(string: html), manual: true)
+        XCTAssertEqual(result?.text, document(body: "Hello"))
         XCTAssertEqual(result?.cleaner, .documentMetadata)
         XCTAssertEqual(result?.automatic, false)
     }
@@ -121,16 +136,18 @@ final class DocumentMetadataTests: XCTestCase {
     }
 
     func testSkipsTIFFBearingClipboard() {
+        let html = document(head: "<meta name=\"x\">", body: "Hello")
         let result = cleaner.clean(
-            snapshot(types: [.string, .tiff], string: "<meta name=\"x\">Hello", hasTIFF: true),
+            snapshot(types: [.string, .tiff], string: html, hasTIFF: true),
             manual: true
         )
         XCTAssertNil(result)
     }
 
     func testSkipsSnapshotWithoutStringFlavor() {
+        let html = document(head: "<meta name=\"x\">", body: "Hello")
         let result = cleaner.clean(
-            snapshot(types: [.html], string: "<meta name=\"x\">Hello"),
+            snapshot(types: [.html], string: html),
             manual: true
         )
         XCTAssertNil(result)

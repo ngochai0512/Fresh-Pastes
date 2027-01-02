@@ -2,6 +2,36 @@ import Foundation
 
 /// Shared regular-expression and UTF-16 range helpers used by metadata cleaners.
 enum CleanerSupport {
+    /// Whether the text looks like an HTML document rather than a code snippet or
+    /// fragment, so HTML-only removals do not rewrite JSX or source code.
+    static func looksLikeHTMLDocument(_ text: String) -> Bool {
+        guard text.contains("<") else { return false }
+        let lowercased = text.lowercased()
+        if lowercased.contains("<!doctype html") {
+            return true
+        }
+        return ["html", "head", "body"]
+            .contains(where: { containsOpeningTag($0, in: lowercased) })
+    }
+
+    /// Whether the text contains `<name>` followed by an attribute separator,
+    /// closing slash or tag end; `<header>` does not match `<head`.
+    private static func containsOpeningTag(_ name: String, in text: String) -> Bool {
+        let prefix = "<" + name
+        var searchStart = text.startIndex
+        while let range = text.range(of: prefix, range: searchStart..<text.endIndex) {
+            let next = range.upperBound
+            if next < text.endIndex {
+                let character = text[next]
+                if character == ">" || character == "/" || character.isWhitespace {
+                    return true
+                }
+            }
+            searchStart = text.index(after: range.lowerBound)
+        }
+        return false
+    }
+
     /// Builds regular expressions from fixed patterns; invalid built-in patterns are
     /// skipped, matching the existing comment-pattern behavior.
     static func regexes(
